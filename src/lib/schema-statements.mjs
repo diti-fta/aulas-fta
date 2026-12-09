@@ -1,0 +1,222 @@
+/**
+ * El esquema de la base, en un único lugar.
+ *
+ * Lo aplica `ensureSchema()` en el primer pedido que llega después de un
+ * despliegue. Todo es IF NOT EXISTS o está protegido para correr de más sin
+ * romper ni duplicar nada.
+ *
+ * Al cambiar estas sentencias hay que subir SCHEMA_VERSION: si no, la
+ * migración no llega a las bases que ya existen.
+ */
+export const SCHEMA_VERSION = 1;
+
+export const SCHEMA_STATEMENTS = [
+  // Necesaria para que la base misma impida dos usos del mismo aula que se
+  // pisen (la restricción EXCLUDE de `ocurrencias`, más abajo).
+  `CREATE EXTENSION IF NOT EXISTS btree_gist`,
+
+  `CREATE TABLE IF NOT EXISTS app_config (
+     key        TEXT PRIMARY KEY,
+     value      TEXT NOT NULL,
+     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+   )`,
+
+  `CREATE TABLE IF NOT EXISTS aulas (
+     id           SERIAL PRIMARY KEY,
+     nombre       TEXT NOT NULL UNIQUE,
+     capacidad    INTEGER NOT NULL DEFAULT 0 CHECK (capacidad >= 0),
+     equipamiento TEXT,
+     orden        INTEGER NOT NULL DEFAULT 0,
+     activa       BOOLEAN NOT NULL DEFAULT TRUE,
+     created_at   TIMESTAMPTZ NOT NULL DEFAULT NOW()
+   )`,
+
+  // Carreras y secretarías. El responsable de una carrera es su coordinador
+  // (el director de la carrera).
+  `CREATE TABLE IF NOT EXISTS areas (
+     id          SERIAL PRIMARY KEY,
+     nombre      TEXT NOT NULL UNIQUE,
+     tipo        TEXT NOT NULL CHECK (tipo IN ('carrera','secretaria')),
+     responsable TEXT,
+     email       TEXT,
+     activa      BOOLEAN NOT NULL DEFAULT TRUE,
+     created_at  TIMESTAMPTZ NOT NULL DEFAULT NOW()
+   )`,
+
+  `CREATE TABLE IF NOT EXISTS materias (
+     id         SERIAL PRIMARY KEY,
+     area_id    INTEGER NOT NULL REFERENCES areas(id),
+     nombre     TEXT NOT NULL,
+     anio       INTEGER CHECK (anio IS NULL OR anio BETWEEN 1 AND 6),
+     activa     BOOLEAN NOT NULL DEFAULT TRUE,
+     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+     UNIQUE (area_id, nombre)
+   )`,
+
+  `CREATE TABLE IF NOT EXISTS feriados (
+     id         SERIAL PRIMARY KEY,
+     fecha      DATE NOT NULL UNIQUE,
+     nombre     TEXT NOT NULL,
+     tipo       TEXT NOT NULL DEFAULT 'nacional'
+                CHECK (tipo IN ('nacional','local','academico')),
+     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+   )`,
+
+  // Una asignación es lo que se pidió: una fecha suelta («específica») o una
+  // serie semanal («recurrente», un día de la semana entre dos fechas). Guarda
+  // el aula y el horario habituales; lo que pasa cada día vive en ocurrencias.
+  `CREATE TABLE IF NOT EXISTS asignaciones (
+     id            SERIAL PRIMARY KEY,
+     tipo          TEXT NOT NULL CHECK (tipo IN ('especifica','recurrente')),
+     area_id       INTEGER NOT NULL REFERENCES areas(id),
+     materia_id    INTEGER REFERENCES materias(id),
+     actividad     TEXT,
+     comision      TEXT,
+     docente       TEXT,
+     observaciones TEXT,
+     aula_id       INTEGER NOT NULL REFERENCES aulas(id),
+     dia_semana    INTEGER CHECK (dia_semana IS NULL OR dia_semana BETWEEN 1 AND 6),
+     fecha_inicio  DATE NOT NULL,
+     fecha_fin     DATE NOT NULL,
+     hora_inicio   TIME NOT NULL,
+     hora_fin      TIME NOT NULL,
+     created_at    TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+     updated_at    TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+     CHECK (hora_fin > hora_inicio),
+     CHECK (fecha_fin >= fecha_inicio),
+     CHECK (materia_id IS NOT NULL OR actividad IS NOT NULL)
+   )`,
+
+  // Cada fecha concreta en la que se usa un aula. Una serie de 16 jueves son
+  // 16 filas: así se puede mover una sola clase a otra aula, o suspenderla,
+  // sin tocar el resto.
+  //
+  // La restricción EXCLUDE es la regla de oro del sistema: dos ocurrencias
+  // activas en la misma aula no pueden tener horarios que se pisen. La app lo
+  // revisa antes para dar un mensaje claro, pero esto es lo que lo garantiza
+  // aunque dos personas carguen al mismo tiempo. Los rangos son [inicio, fin),
+  // así que una clase de 8 a 10 y otra de 10 a 12 no chocan.
+  `CREATE TABLE IF NOT EXISTS ocurrencias (
+     id            SERIAL PRIMARY KEY,
+     asignacion_id INTEGER NOT NULL REFERENCES asignaciones(id) ON DELETE CASCADE,
+     fecha         DATE NOT NULL,
+     aula_id       INTEGER NOT NULL REFERENCES aulas(id),
+     hora_inicio   TIME NOT NULL,
+     hora_fin      TIME NOT NULL,
+     estado        TEXT NOT NULL DEFAULT 'activa' CHECK (estado IN ('activa','cancelada')),
+     motivo        TEXT,
+     modificada    BOOLEAN NOT NULL DEFAULT FALSE,
+     feriado_id    INTEGER REFERENCES feriados(id) ON DELETE SET NULL,
+     updated_at    TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+     UNIQUE (asignacion_id, fecha),
+     CHECK (hora_fin > hora_inicio),
+     CONSTRAINT ocurrencias_sin_superposicion EXCLUDE USING gist (
+       aula_id WITH =,
+       tsrange(fecha + hora_inicio, fecha + hora_fin) WITH &&
+     ) WHERE (estado = 'activa') DEFERRABLE INITIALLY IMMEDIATE
+   )`,
+
+  `CREATE INDEX IF NOT EXISTS ocurrencias_fecha_idx ON ocurrencias (fecha)`,
+  `CREATE INDEX IF NOT EXISTS ocurrencias_asignacion_idx ON ocurrencias (asignacion_id)`,
+
+  /* ---------- datos iniciales (solo si la tabla está vacía) ---------- */
+
+  // Las aulas del edificio, tal como estaban en el prototipo de Create, más la
+  // sala de situación. Capacidad 0 = sin dato todavía.
+  `INSERT INTO aulas (nombre, capacidad, equipamiento, orden)
+   SELECT v.nombre, v.capacidad, v.equipamiento, v.orden
+     FROM (VALUES
+       ('Auditorio', 250, 'Proyector, PC, consola de audio, micrófonos', 1),
+       ('Aula 101', 70, 'Proyector, PC, consola de audio', 2),
+       ('Aula 102', 70, 'Proyector, PC, parlantes pequeños', 3),
+       ('Aula 103', 70, 'Proyector, PC, consola de audio', 4),
+       ('Aula 104 (Híbrida)', 70, 'Proyector, PC, Smart TV, audio, micrófonos', 5),
+       ('Aula 105', 70, 'Proyector, PC, consola de audio', 6),
+       ('Aula 108 (Investigación)', 0, NULL, 7),
+       ('Aula 109', 70, 'Proyector, PC, consola de audio', 8),
+       ('Aula 201 (Banco de Semillas)', 70, 'Proyector, PC', 9),
+       ('Aula 202', 70, 'Proyector, PC, audio', 10),
+       ('Aula 203', 70, 'Proyector, PC, audio', 11),
+       ('Aula 204', 70, 'Proyector, PC, parlantes pequeños', 12),
+       ('Aula 205', 70, 'Proyector, PC, parlantes pequeños', 13),
+       ('Aula 206', 70, 'Proyector, PC, parlantes pequeños', 14),
+       ('Aula 207-208', 70, 'Proyector, PC, audio', 15),
+       ('Aula 209 (Gabinete de computación)', 70, 'Proyector, 23 PC', 16),
+       ('Aula 210-211', 70, 'Proyector, PC', 17),
+       ('Aula 212 (Restaurante «Comechingonia»)', 70, 'Proyector', 18),
+       ('Aula 215', 70, 'Proyector, PC, consola de audio', 19),
+       ('Aula 216', 70, 'Proyector, PC, consola de audio', 20),
+       ('Biblioteca', 70, '4 PC a disposición de estudiantes', 21),
+       ('Sala de situación', 0, NULL, 22)
+     ) AS v(nombre, capacidad, equipamiento, orden)
+    WHERE NOT EXISTS (SELECT 1 FROM aulas)`,
+
+  `INSERT INTO areas (nombre, tipo)
+   SELECT v.nombre, v.tipo
+     FROM (VALUES
+       ('TU en Guardaparque', 'carrera'),
+       ('TU en Hotelería', 'carrera'),
+       ('TU en Guía de Turismo', 'carrera'),
+       ('TU en Gestión de Viajes y Turismo', 'carrera'),
+       ('TU en Gastronomía', 'carrera'),
+       ('Licenciatura', 'carrera'),
+       ('Decanato', 'secretaria'),
+       ('Secretaría de Coordinación y Política Institucional', 'secretaria'),
+       ('Secretaría de Gestión Académica e Innovación', 'secretaria'),
+       ('Secretaría de Extensión y Vinculación Territorial', 'secretaria'),
+       ('Secretaría de Investigación y Desarrollo', 'secretaria'),
+       ('Secretaría de Asuntos Estudiantiles y Graduados', 'secretaria'),
+       ('Coordinación de Posgrado', 'secretaria'),
+       ('Área de Internacionalización', 'secretaria'),
+       ('Oficialía', 'secretaria'),
+       ('Bedelía', 'secretaria'),
+       ('Biblioteca', 'secretaria'),
+       ('Área de Recursos Humanos', 'secretaria'),
+       ('Área de Legales', 'secretaria'),
+       ('Área de Infraestructura', 'secretaria'),
+       ('Área de Compras', 'secretaria'),
+       ('Área de Comunicación Institucional', 'secretaria'),
+       ('Informática Educativa', 'secretaria')
+     ) AS v(nombre, tipo)
+    WHERE NOT EXISTS (SELECT 1 FROM areas)`,
+
+  // Las pocas materias que alcanzó a tener el prototipo. Cada carrera completa
+  // su lista desde Administración → Materias.
+  `INSERT INTO materias (area_id, nombre)
+   SELECT a.id, v.nombre
+     FROM (VALUES
+       ('TU en Guardaparque', 'Administración y planificación de áreas protegidas I'),
+       ('TU en Guardaparque', 'Administración y planificación de áreas protegidas II'),
+       ('TU en Guardaparque', 'Biodiversidad I'),
+       ('TU en Guardaparque', 'Biodiversidad II'),
+       ('TU en Hotelería', 'Alimentos y bebidas 1: gestión'),
+       ('TU en Hotelería', 'Alimentos y bebidas 2: servicios'),
+       ('TU en Hotelería', 'Bebidas'),
+       ('TU en Gastronomía', 'Cocina internacional'),
+       ('TU en Guía de Turismo', 'Espacio Turístico Cordobés')
+     ) AS v(area, nombre)
+     JOIN areas a ON a.nombre = v.area
+    WHERE NOT EXISTS (SELECT 1 FROM materias)`,
+
+  // Solo los feriados seguros: los inamovibles y los que dependen de la
+  // Pascua. Los trasladables, los puentes y los recesos se cargan a mano
+  // cuando salga el decreto o el calendario académico.
+  `INSERT INTO feriados (fecha, nombre, tipo)
+   SELECT v.fecha::date, v.nombre, 'nacional'
+     FROM (VALUES
+       ('2026-12-25', 'Navidad'),
+       ('2027-01-01', 'Año Nuevo'),
+       ('2027-02-08', 'Carnaval'),
+       ('2027-02-09', 'Carnaval'),
+       ('2027-03-24', 'Día Nacional de la Memoria por la Verdad y la Justicia'),
+       ('2027-03-26', 'Viernes Santo'),
+       ('2027-04-02', 'Día del Veterano y de los Caídos en la Guerra de Malvinas'),
+       ('2027-05-01', 'Día del Trabajador'),
+       ('2027-05-25', 'Día de la Revolución de Mayo'),
+       ('2027-06-20', 'Paso a la Inmortalidad del Gral. Manuel Belgrano'),
+       ('2027-07-09', 'Día de la Independencia'),
+       ('2027-12-08', 'Inmaculada Concepción de María'),
+       ('2027-12-25', 'Navidad')
+     ) AS v(fecha, nombre)
+    WHERE NOT EXISTS (SELECT 1 FROM feriados)`,
+];

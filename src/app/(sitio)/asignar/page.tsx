@@ -1,0 +1,71 @@
+import type { Metadata } from "next";
+import { isAdmin } from "@/lib/auth";
+import { listarAreas, listarAulas, listarMaterias } from "@/lib/datos";
+import { esFecha, esHora, hoy } from "@/lib/fechas";
+import { FormAsignar, type ValoresIniciales } from "@/components/FormAsignar";
+import { FormIngreso } from "@/components/FormIngreso";
+import { tarjeta } from "@/components/ui";
+
+export const metadata: Metadata = { title: "Asignar aula" };
+export const dynamic = "force-dynamic";
+
+type Params = Record<string, string | undefined>;
+
+/** Lo que llega desde Disponibilidad («Asignar acá») viene en la dirección. */
+function valoresIniciales(p: Params): ValoresIniciales {
+  const dia = Number(p.dia);
+  return {
+    tipo: p.modo === "dia" ? "recurrente" : p.modo === "fecha" ? "especifica" : undefined,
+    aula: p.aula && /^\d+$/.test(p.aula) ? p.aula : undefined,
+    fecha: esFecha(p.fecha) ? p.fecha : undefined,
+    desde: esFecha(p.desde) ? p.desde : undefined,
+    hasta: esFecha(p.hasta) ? p.hasta : undefined,
+    dias: dia >= 1 && dia <= 6 ? [dia] : undefined,
+    hi: esHora(p.hi) ? p.hi : undefined,
+    hf: esHora(p.hf) ? p.hf : undefined,
+  };
+}
+
+export default async function Asignar({ searchParams }: { searchParams: Promise<Params> }) {
+  const params = await searchParams;
+
+  if (!(await isAdmin())) {
+    return (
+      <div className="mx-auto max-w-sm py-6">
+        <div className={`${tarjeta} p-6`}>
+          <h1 className="font-semibold">Asignar un aula</h1>
+          <p className="mb-5 mt-1 text-sm text-zinc-500 dark:text-zinc-400">
+            Las asignaciones las cargan coordinación de carreras y gestión. Ingresá con la contraseña de
+            administración.
+          </p>
+          <FormIngreso siguiente="/asignar" />
+        </div>
+      </div>
+    );
+  }
+
+  const [areas, materias, aulas] = await Promise.all([
+    listarAreas(true),
+    listarMaterias(true),
+    listarAulas(true),
+  ]);
+
+  return (
+    <div>
+      <div className="mb-6">
+        <h1 className="text-xl font-semibold">Asignar aula</h1>
+        <p className="mt-1 text-sm text-zinc-500 dark:text-zinc-400">
+          Una fecha suelta o una serie semanal para todo el cuatrimestre. Si el aula ya está ocupada en alguno de
+          esos horarios, no se carga nada y te avisa con qué choca.
+        </p>
+      </div>
+      <FormAsignar
+        areas={areas.map(({ id, nombre, tipo }) => ({ id, nombre, tipo }))}
+        materias={materias.map(({ id, area_id, nombre, anio }) => ({ id, area_id, nombre, anio }))}
+        aulas={aulas.map(({ id, nombre, capacidad, equipamiento }) => ({ id, nombre, capacidad, equipamiento }))}
+        hoy={hoy()}
+        inicial={valoresIniciales(params)}
+      />
+    </div>
+  );
+}

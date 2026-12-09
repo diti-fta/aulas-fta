@@ -1,0 +1,210 @@
+import Link from "next/link";
+import { titulo, type Ocurrencia } from "@/lib/datos";
+import { HORA_APERTURA, HORA_CIERRE, fechaConDia, minutos } from "@/lib/fechas";
+import { colorDeUso } from "@/components/ui";
+
+const INICIO = minutos(HORA_APERTURA);
+const FIN = minutos(HORA_CIERRE);
+const RANGO = FIN - INICIO;
+const HORAS = Array.from({ length: RANGO / 60 }, (_, i) => INICIO / 60 + i);
+
+const porcentaje = (hora: string) =>
+  ((Math.min(Math.max(minutos(hora), INICIO), FIN) - INICIO) / RANGO) * 100;
+
+function descripcion(u: Ocurrencia): string {
+  return [
+    titulo(u),
+    u.comision ? `Comisión ${u.comision}` : null,
+    u.area,
+    u.docente ? `Docente: ${u.docente}` : null,
+    `${u.aula}, ${u.hora_inicio} a ${u.hora_fin}`,
+    u.estado === "cancelada" ? `SUSPENDIDA${u.motivo ? `: ${u.motivo}` : ""}` : null,
+    u.modificada ? `Cambio respecto de lo habitual (${u.aula_habitual})` : null,
+  ]
+    .filter(Boolean)
+    .join("\n");
+}
+
+function Bloque({ uso, className, style }: { uso: Ocurrencia; className: string; style: React.CSSProperties }) {
+  return (
+    <Link
+      href={`/asignaciones/${uso.asignacion_id}#o-${uso.id}`}
+      title={descripcion(uso)}
+      style={style}
+      className={`absolute overflow-hidden rounded-md border-l-4 px-1.5 py-0.5 text-[11px] leading-tight shadow-sm transition hover:z-10 hover:shadow-md ${colorDeUso(uso)} ${
+        uso.modificada && uso.estado === "activa" ? "ring-2 ring-amber-400" : ""
+      } ${className}`}
+    >
+      <span className="block truncate font-semibold">{titulo(uso)}</span>
+      <span className="block truncate opacity-80">
+        {uso.hora_inicio}–{uso.hora_fin}
+        {uso.comision ? ` · ${uso.comision}` : ""}
+      </span>
+    </Link>
+  );
+}
+
+/** El edificio en un día: una fila por aula, la hora de izquierda a derecha. */
+export function GrillaDia({
+  aulas,
+  usos,
+  ahora,
+}: {
+  aulas: { id: number; nombre: string }[];
+  usos: Ocurrencia[];
+  /** La hora actual, solo si el día que se muestra es hoy. */
+  ahora?: string;
+}) {
+  const fondo = {
+    backgroundImage: "linear-gradient(to right, rgb(161 161 170 / 0.25) 1px, transparent 1px)",
+    backgroundSize: `${100 / HORAS.length}% 100%`,
+  };
+  const marcaAhora =
+    ahora && minutos(ahora) >= INICIO && minutos(ahora) <= FIN ? porcentaje(ahora) : null;
+
+  return (
+    <div className="overflow-x-auto rounded-xl border border-zinc-200 bg-white dark:border-zinc-800 dark:bg-zinc-900">
+      <div className="min-w-[1000px]">
+        <div className="flex border-b border-zinc-200 text-[11px] text-zinc-500 dark:border-zinc-800 dark:text-zinc-400">
+          <div className="w-44 shrink-0 px-3 py-2 font-medium">Aula</div>
+          <div className="relative h-8 flex-1">
+            {HORAS.map((h, i) => (
+              <span key={h} className="absolute top-2 -translate-x-1/2" style={{ left: `${(i / HORAS.length) * 100}%` }}>
+                {i === 0 ? "" : `${h}`}
+              </span>
+            ))}
+          </div>
+        </div>
+        {aulas.map((aula) => {
+          const propios = usos.filter((u) => u.aula_id === aula.id);
+          return (
+            <div key={aula.id} className="flex border-b border-zinc-100 last:border-b-0 dark:border-zinc-800/70">
+              <div className="w-44 shrink-0 truncate px-3 py-3 text-sm font-medium" title={aula.nombre}>
+                {aula.nombre}
+              </div>
+              <div className="relative h-14 flex-1" style={fondo}>
+                {marcaAhora !== null && (
+                  <div className="absolute inset-y-0 z-20 w-0.5 bg-red-500" style={{ left: `${marcaAhora}%` }} />
+                )}
+                {propios.map((u) => (
+                  <Bloque
+                    key={u.id}
+                    uso={u}
+                    className="inset-y-1"
+                    style={{
+                      left: `calc(${porcentaje(u.hora_inicio)}% + 1px)`,
+                      width: `calc(${porcentaje(u.hora_fin) - porcentaje(u.hora_inicio)}% - 2px)`,
+                    }}
+                  />
+                ))}
+              </div>
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+const ALTO_HORA = 48;
+
+/** Una aula en una semana, de lunes a sábado: el calendario clásico. */
+export function GrillaSemana({
+  fechas,
+  usos,
+  feriados,
+  hoy,
+}: {
+  fechas: string[];
+  usos: Ocurrencia[];
+  feriados: Map<string, string>;
+  hoy: string;
+}) {
+  const alto = (RANGO / 60) * ALTO_HORA;
+  const fondo = {
+    height: alto,
+    backgroundImage: "linear-gradient(to bottom, rgb(161 161 170 / 0.25) 1px, transparent 1px)",
+    backgroundSize: `100% ${ALTO_HORA}px`,
+  };
+
+  return (
+    <div className="overflow-x-auto rounded-xl border border-zinc-200 bg-white dark:border-zinc-800 dark:bg-zinc-900">
+      <div className="min-w-[760px]">
+        <div className="flex border-b border-zinc-200 dark:border-zinc-800">
+          <div className="w-12 shrink-0" />
+          {fechas.map((f) => (
+            <div
+              key={f}
+              className={`flex-1 border-l border-zinc-200 px-2 py-2 text-center text-sm dark:border-zinc-800 ${
+                f === hoy ? "font-semibold text-emerald-700 dark:text-emerald-400" : ""
+              }`}
+            >
+              {fechaConDia(f)}
+              {feriados.has(f) && (
+                <span className="block truncate text-[11px] font-normal text-red-600 dark:text-red-400" title={feriados.get(f)}>
+                  Feriado
+                </span>
+              )}
+            </div>
+          ))}
+        </div>
+        <div className="flex">
+          <div className="relative w-12 shrink-0 text-[11px] text-zinc-500 dark:text-zinc-400" style={{ height: alto }}>
+            {HORAS.map((h, i) => (
+              <span key={h} className="absolute right-2 -translate-y-1/2" style={{ top: i * ALTO_HORA }}>
+                {i === 0 ? "" : `${h}:00`}
+              </span>
+            ))}
+          </div>
+          {fechas.map((f) => (
+            <div
+              key={f}
+              className={`relative flex-1 border-l border-zinc-200 dark:border-zinc-800 ${
+                feriados.has(f) ? "rayado" : ""
+              }`}
+              style={fondo}
+            >
+              {usos
+                .filter((u) => u.fecha === f)
+                .map((u) => (
+                  <Bloque
+                    key={u.id}
+                    uso={u}
+                    className="inset-x-1"
+                    style={{
+                      top: `calc(${porcentaje(u.hora_inicio)}% + 1px)`,
+                      height: `calc(${porcentaje(u.hora_fin) - porcentaje(u.hora_inicio)}% - 2px)`,
+                    }}
+                  />
+                ))}
+            </div>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/** La explicación de los colores, debajo de las grillas. */
+export function Referencias() {
+  return (
+    <div className="flex flex-wrap gap-x-5 gap-y-2 text-xs text-zinc-500 dark:text-zinc-400">
+      <span className="flex items-center gap-1.5">
+        <span className="h-3 w-3 rounded-sm border-l-4 border-emerald-500 bg-emerald-50 dark:bg-emerald-950" />
+        Un color por carrera
+      </span>
+      <span className="flex items-center gap-1.5">
+        <span className="h-3 w-3 rounded-sm border-l-4 border-slate-500 bg-slate-100 dark:bg-slate-800" />
+        Secretarías y áreas
+      </span>
+      <span className="flex items-center gap-1.5">
+        <span className="h-3 w-3 rounded-sm ring-2 ring-amber-400" />
+        Cambio de aula u horario solo ese día
+      </span>
+      <span className="flex items-center gap-1.5">
+        <span className="rayado h-3 w-3 rounded-sm border-l-4 border-zinc-400 bg-zinc-100 dark:bg-zinc-800" />
+        Suspendida
+      </span>
+    </div>
+  );
+}

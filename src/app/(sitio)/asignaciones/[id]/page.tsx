@@ -1,0 +1,327 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { ArrowLeft, Ban, MoveRight, Pencil, RotateCcw, Trash2 } from "lucide-react";
+import { isAdmin } from "@/lib/auth";
+import {
+  asignacionPorId,
+  listarAreas,
+  listarAulas,
+  listarMaterias,
+  ocurrenciasDeAsignacion,
+  titulo,
+} from "@/lib/datos";
+import { DIAS_PLURAL, capitalizar, fechaConDia, fechaCorta, fechaLarga, hoy } from "@/lib/fechas";
+import {
+  cancelarFecha,
+  editarAsignacion,
+  eliminarAsignacion,
+  moverFecha,
+  reactivarFecha,
+} from "@/app/acciones";
+import { Aviso } from "@/components/Aviso";
+import {
+  botonChico,
+  botonPeligro,
+  botonPrimario,
+  botonSecundario,
+  campo,
+  etiqueta,
+  puntoDeArea,
+  tarjeta,
+} from "@/components/ui";
+
+export const metadata: Metadata = { title: "Asignación" };
+export const dynamic = "force-dynamic";
+
+export default async function DetalleAsignacion({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ id: string }>;
+  searchParams: Promise<Record<string, string | undefined>>;
+}) {
+  const { id } = await params;
+  const sp = await searchParams;
+  if (!/^\d+$/.test(id)) notFound();
+
+  const hoyStr = hoy();
+  const a = await asignacionPorId(Number(id), hoyStr);
+  if (!a) notFound();
+
+  const [admin, fechas] = await Promise.all([isAdmin(), ocurrenciasDeAsignacion(a.id)]);
+  const [aulas, areas, materias] = admin
+    ? await Promise.all([listarAulas(true), listarAreas(true), listarMaterias(true)])
+    : [[], [], []];
+
+  const base = `/asignaciones/${a.id}`;
+  const pendientes = fechas.filter((f) => f.fecha >= hoyStr);
+
+  return (
+    <div className="space-y-6">
+      <Aviso aviso={sp.aviso} tipo={sp.tipo} />
+
+      <Link href="/agenda" className="inline-flex items-center gap-1.5 text-sm text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100">
+        <ArrowLeft className="h-4 w-4" />
+        Agenda
+      </Link>
+
+      {/* ------------------------------------------------ Encabezado */}
+      <section className={`${tarjeta} p-5`}>
+        <div className="flex flex-wrap items-start justify-between gap-4">
+          <div>
+            <p className="flex items-center gap-2 text-xs font-medium uppercase tracking-wide text-zinc-500 dark:text-zinc-400">
+              <span className={`h-2.5 w-2.5 rounded-full ${puntoDeArea({ id: a.area_id, tipo: a.area_tipo })}`} />
+              {a.area}
+            </p>
+            <h1 className="mt-1 text-xl font-semibold">{titulo(a)}</h1>
+            <p className="mt-1 text-sm text-zinc-600 dark:text-zinc-300">
+              {a.tipo === "especifica"
+                ? `${capitalizar(fechaLarga(a.fecha_inicio, true))}, de ${a.hora_inicio} a ${a.hora_fin}`
+                : `${DIAS_PLURAL[a.dia_semana ?? 1]} de ${a.hora_inicio} a ${a.hora_fin}, del ${fechaCorta(a.fecha_inicio)} al ${fechaCorta(a.fecha_fin)}`}{" "}
+              · {a.aula}
+            </p>
+          </div>
+          <div className="text-right text-sm text-zinc-500 dark:text-zinc-400">
+            <p>
+              {a.activas} de {a.total} fecha(s) activas
+            </p>
+            {a.proxima && <p>Próxima: {fechaConDia(a.proxima)}</p>}
+          </div>
+        </div>
+
+        <dl className="mt-4 grid gap-x-6 gap-y-2 text-sm sm:grid-cols-2 lg:grid-cols-4">
+          <Dato titulo="Comisión" valor={a.comision} />
+          <Dato titulo="Docente o responsable" valor={a.docente} />
+          <Dato
+            titulo={a.area_tipo === "carrera" ? "Coordinación de la carrera" : "Responsable del área"}
+            valor={[a.responsable, a.email].filter(Boolean).join(" · ") || null}
+          />
+          <Dato titulo="Observaciones" valor={a.observaciones} />
+        </dl>
+
+        {admin && (
+          <div className="mt-5 space-y-3 border-t border-zinc-200 pt-4 dark:border-zinc-800">
+            <details className="group">
+              <summary className={`${botonSecundario} cursor-pointer`}>
+                <Pencil className="h-4 w-4" />
+                Editar
+              </summary>
+              <form action={editarAsignacion} className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                <input type="hidden" name="asignacion_id" value={a.id} />
+                <input type="hidden" name="volver" value={base} />
+                <div>
+                  <label className={etiqueta} htmlFor="e-area">Carrera o área</label>
+                  <select id="e-area" name="area_id" defaultValue={a.area_id} className={campo}>
+                    {areas.map((x) => (
+                      <option key={x.id} value={x.id}>{x.nombre}</option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label className={etiqueta} htmlFor="e-materia">Materia</label>
+                  <select id="e-materia" name="materia_id" defaultValue={a.materia_id ?? ""} className={campo}>
+                    <option value="">Otra actividad (sin materia)</option>
+                    {areas
+                      .filter((x) => materias.some((m) => m.area_id === x.id))
+                      .map((x) => (
+                        <optgroup key={x.id} label={x.nombre}>
+                          {materias
+                            .filter((m) => m.area_id === x.id)
+                            .map((m) => (
+                              <option key={m.id} value={m.id}>{m.nombre}</option>
+                            ))}
+                        </optgroup>
+                      ))}
+                  </select>
+                </div>
+                <div>
+                  <label className={etiqueta} htmlFor="e-actividad">Actividad o detalle</label>
+                  <input id="e-actividad" name="actividad" defaultValue={a.actividad ?? ""} className={campo} />
+                </div>
+                <div>
+                  <label className={etiqueta} htmlFor="e-comision">Comisión</label>
+                  <input id="e-comision" name="comision" defaultValue={a.comision ?? ""} className={campo} />
+                </div>
+                <div>
+                  <label className={etiqueta} htmlFor="e-docente">Docente o responsable</label>
+                  <input id="e-docente" name="docente" defaultValue={a.docente ?? ""} className={campo} />
+                </div>
+                <div>
+                  <label className={etiqueta} htmlFor="e-obs">Observaciones</label>
+                  <input id="e-obs" name="observaciones" defaultValue={a.observaciones ?? ""} className={campo} />
+                </div>
+                <div>
+                  <label className={etiqueta} htmlFor="e-aula">Aula</label>
+                  <select id="e-aula" name="aula_id" defaultValue={a.aula_id} className={campo}>
+                    {aulas.map((x) => (
+                      <option key={x.id} value={x.id}>{x.nombre}</option>
+                    ))}
+                  </select>
+                </div>
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <label className={etiqueta} htmlFor="e-hi">De</label>
+                    <input id="e-hi" name="hora_inicio" type="time" step={300} defaultValue={a.hora_inicio} className={campo} />
+                  </div>
+                  <div>
+                    <label className={etiqueta} htmlFor="e-hf">A</label>
+                    <input id="e-hf" name="hora_fin" type="time" step={300} defaultValue={a.hora_fin} className={campo} />
+                  </div>
+                </div>
+                {a.tipo === "recurrente" && (
+                  <div>
+                    <label className={etiqueta} htmlFor="e-desde">Aula y horario nuevos desde</label>
+                    <input id="e-desde" name="aplicar_desde" type="date" min={hoyStr} defaultValue={hoyStr} className={campo} />
+                  </div>
+                )}
+                <p className="text-xs text-zinc-500 sm:col-span-2 lg:col-span-3 dark:text-zinc-400">
+                  Si cambiás el aula o el horario, se aplica a las fechas que vienen. Las fechas que ya pasaron y las que
+                  cambiaste una por una quedan como están. Si el aula nueva choca con algo, no se guarda nada.
+                </p>
+                <div className="sm:col-span-2 lg:col-span-3">
+                  <button type="submit" className={botonPrimario}>Guardar cambios</button>
+                </div>
+              </form>
+            </details>
+
+            <details>
+              <summary className={`${botonSecundario} cursor-pointer text-red-700 dark:text-red-400`}>
+                <Trash2 className="h-4 w-4" />
+                Eliminar
+              </summary>
+              <form action={eliminarAsignacion} className="mt-3 flex flex-wrap items-center gap-3 rounded-lg bg-red-50 p-3 text-sm dark:bg-red-950/40">
+                <input type="hidden" name="asignacion_id" value={a.id} />
+                <input type="hidden" name="volver" value={base} />
+                <label className="flex items-center gap-2">
+                  <input type="checkbox" name="confirmar" value="si" required className="h-4 w-4 accent-red-600" />
+                  Sí, eliminar esta asignación y sus {a.total} fecha(s). No se puede deshacer.
+                </label>
+                <button type="submit" className={botonPeligro}>Eliminar</button>
+              </form>
+            </details>
+          </div>
+        )}
+      </section>
+
+      {/* ------------------------------------------------ Fechas */}
+      <section className={tarjeta}>
+        <h2 className="border-b border-zinc-200 px-5 py-3 text-sm font-semibold dark:border-zinc-800">
+          Fechas
+          {admin && pendientes.length > 0 && (
+            <span className="font-normal text-zinc-500 dark:text-zinc-400">
+              {" "}· tocá «Cambiar» para mover una sola fecha a otra aula o suspenderla
+            </span>
+          )}
+        </h2>
+        <ul className="divide-y divide-zinc-100 dark:divide-zinc-800">
+          {fechas.map((f) => {
+            const pasada = f.fecha < hoyStr;
+            const volver = `${base}#o-${f.id}`;
+            return (
+              <li
+                key={f.id}
+                id={`o-${f.id}`}
+                className={`scroll-mt-32 px-5 py-3 target:bg-amber-50 dark:target:bg-amber-950/30 ${pasada ? "opacity-60" : ""}`}
+              >
+                <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">
+                  <span className="w-24 font-medium tabular-nums">{fechaConDia(f.fecha)}</span>
+                  <span className="w-28 tabular-nums text-zinc-600 dark:text-zinc-300">
+                    {f.hora_inicio}–{f.hora_fin}
+                  </span>
+                  <span className={f.estado === "cancelada" ? "text-zinc-400 line-through" : ""}>{f.aula}</span>
+                  {f.estado === "cancelada" && (
+                    <span className="rounded bg-zinc-200 px-1.5 py-0.5 text-[11px] font-medium dark:bg-zinc-700">
+                      Suspendida
+                    </span>
+                  )}
+                  {f.estado === "activa" && f.modificada && (
+                    <span className="rounded bg-amber-100 px-1.5 py-0.5 text-[11px] font-medium text-amber-800 dark:bg-amber-900/60 dark:text-amber-200">
+                      Cambio solo este día
+                    </span>
+                  )}
+                  {f.motivo && <span className="text-xs text-zinc-500 dark:text-zinc-400">{f.motivo}</span>}
+                  {pasada && <span className="text-xs text-zinc-400">Ya pasó</span>}
+                </div>
+
+                {admin && !pasada && (
+                  <details className="mt-2">
+                    <summary className={`${botonChico} cursor-pointer border border-zinc-300 hover:bg-zinc-100 dark:border-zinc-700 dark:hover:bg-zinc-800`}>
+                      Cambiar
+                    </summary>
+                    <div className="mt-3 grid gap-4 lg:grid-cols-[2fr_1fr]">
+                      <form action={moverFecha} className="grid gap-3 rounded-lg bg-zinc-50 p-3 sm:grid-cols-2 lg:grid-cols-4 dark:bg-zinc-800/50">
+                        <input type="hidden" name="ocurrencia_id" value={f.id} />
+                        <input type="hidden" name="volver" value={volver} />
+                        <div className="sm:col-span-2 lg:col-span-1">
+                          <label className={etiqueta} htmlFor={`m-aula-${f.id}`}>Aula para este día</label>
+                          <select id={`m-aula-${f.id}`} name="aula_id" defaultValue={f.aula_id} className={campo}>
+                            {aulas.map((x) => (
+                              <option key={x.id} value={x.id}>{x.nombre}</option>
+                            ))}
+                          </select>
+                        </div>
+                        <div>
+                          <label className={etiqueta} htmlFor={`m-hi-${f.id}`}>De</label>
+                          <input id={`m-hi-${f.id}`} name="hora_inicio" type="time" step={300} defaultValue={f.hora_inicio} className={campo} />
+                        </div>
+                        <div>
+                          <label className={etiqueta} htmlFor={`m-hf-${f.id}`}>A</label>
+                          <input id={`m-hf-${f.id}`} name="hora_fin" type="time" step={300} defaultValue={f.hora_fin} className={campo} />
+                        </div>
+                        <div>
+                          <label className={etiqueta} htmlFor={`m-nota-${f.id}`}>Nota (opcional)</label>
+                          <input id={`m-nota-${f.id}`} name="motivo" placeholder="Ej.: práctica en el gabinete" className={campo} />
+                        </div>
+                        <div className="sm:col-span-2 lg:col-span-4">
+                          <button type="submit" className={`${botonChico} bg-emerald-600 py-1.5 text-white hover:bg-emerald-700`}>
+                            <MoveRight className="h-3.5 w-3.5" />
+                            {f.estado === "cancelada" ? "Reactivar con estos datos" : "Mover solo esta fecha"}
+                          </button>
+                        </div>
+                      </form>
+
+                      {f.estado === "activa" ? (
+                        <form action={cancelarFecha} className="flex flex-col gap-3 rounded-lg bg-zinc-50 p-3 dark:bg-zinc-800/50">
+                          <input type="hidden" name="ocurrencia_id" value={f.id} />
+                          <input type="hidden" name="volver" value={volver} />
+                          <div>
+                            <label className={etiqueta} htmlFor={`c-motivo-${f.id}`}>Motivo de la suspensión</label>
+                            <input id={`c-motivo-${f.id}`} name="motivo" placeholder="Ej.: salida de campo" className={campo} />
+                          </div>
+                          <button type="submit" className={`${botonChico} self-start bg-zinc-700 py-1.5 text-white hover:bg-zinc-800 dark:bg-zinc-600 dark:hover:bg-zinc-500`}>
+                            <Ban className="h-3.5 w-3.5" />
+                            Suspender esta fecha
+                          </button>
+                        </form>
+                      ) : (
+                        <form action={reactivarFecha} className="flex flex-col justify-center gap-2 rounded-lg bg-zinc-50 p-3 dark:bg-zinc-800/50">
+                          <input type="hidden" name="ocurrencia_id" value={f.id} />
+                          <input type="hidden" name="volver" value={volver} />
+                          <p className="text-xs text-zinc-500 dark:text-zinc-400">Vuelve con el aula y el horario que tenía, si siguen libres.</p>
+                          <button type="submit" className={`${botonChico} self-start bg-emerald-600 py-1.5 text-white hover:bg-emerald-700`}>
+                            <RotateCcw className="h-3.5 w-3.5" />
+                            Reactivar
+                          </button>
+                        </form>
+                      )}
+                    </div>
+                  </details>
+                )}
+              </li>
+            );
+          })}
+        </ul>
+      </section>
+    </div>
+  );
+}
+
+function Dato({ titulo, valor }: { titulo: string; valor: string | null }) {
+  return (
+    <div>
+      <dt className="text-xs text-zinc-500 dark:text-zinc-400">{titulo}</dt>
+      <dd className={valor ? "" : "text-zinc-400"}>{valor ?? "—"}</dd>
+    </div>
+  );
+}

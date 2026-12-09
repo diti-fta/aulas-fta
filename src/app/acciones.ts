@@ -1,0 +1,467 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
+import { sql, transaccion, esSuperposicion, type Consulta } from "@/lib/db";
+import { ensureSchema } from "@/lib/schema";
+import {
+  checkPassword,
+  createSessionCookie,
+  destroySessionCookie,
+  exigirAdmin,
+  passwordConfigurada,
+} from "@/lib/auth";
+import { feriadosEntre } from "@/lib/datos";
+import {
+  DIAS,
+  DIAS_PLURAL,
+  diaSemana,
+  esFecha,
+  fechaConDia,
+  fechaLarga,
+  fechasDelDia,
+  hoy,
+  sumarDias,
+} from "@/lib/fechas";
+import { buscarChoques, describirChoque, problemaDeHorario, type Franja } from "@/lib/reglas";
+import { Aviso, conAviso, entero, mensajeDeError, rutaSegura, texto } from "@/lib/formularios";
+
+/* ====================================================================== */
+/* Sesión                                                                  */
+/* ====================================================================== */
+
+export type ResultadoIngreso = { error: string } | null;
+
+export async function ingresar(_prev: ResultadoIngreso, fd: FormData): Promise<ResultadoIngreso> {
+  const clave = typeof fd.get("clave") === "string" ? (fd.get("clave") as string) : "";
+  const siguiente = rutaSegura(fd.get("siguiente"), "/asignar");
+
+  if (!(await passwordConfigurada())) {
+    return { error: "Todavía no hay contraseña configurada (falta ADMIN_PASSWORD en el servidor)." };
+  }
+  if (!clave || !(await checkPassword(clave))) {
+    return { error: "La contraseña no es correcta." };
+  }
+  await createSessionCookie();
+  redirect(siguiente);
+}
+
+export async function salir(): Promise<void> {
+  await destroySessionCookie();
+  redirect("/agenda");
+}
+
+/* ====================================================================== */
+/* Crear asignaciones                                                      */
+/* ====================================================================== */
+
+export type ResultadoAsignar = {
+  ok: boolean;
+  mensaje: string;
+  detalles?: string[];
+  creadas?: { id: number; etiqueta: string }[];
+  envio: number;
+} | null;
+
+/** Lo descriptivo de una asignación, validado. Lo comparten crear y editar. */
+async function leerDescripcion(fd: FormData) {
+  const areaId = entero(fd, "area_id");
+  const materiaId = entero(fd, "materia_id");
+  const actividad = texto(fd, "actividad");
+
+  if (!areaId) throw new Aviso("Elegí la carrera o el área.");
+  const [area] = (await sql`SELECT activa FROM areas WHERE id = ${areaId}`) as { activa: boolean }[];
+  if (!area) throw new Aviso("Esa carrera o área no existe.");
+
+  if (materiaId) {
+    const [materia] = (await sql`
+      SELECT area_id FROM materias WHERE id = ${materiaId}
+    `) as { area_id: number }[];
+    if (!materia || materia.area_id !== areaId) {
+      throw new Aviso("La materia elegida no es de esa carrera.");
+    }
+  } else if (!actividad) {
+    throw new Aviso("Elegí una materia o escribí qué actividad es.");
+  }
+
+  return {
+    areaId,
+    materiaId,
+    actividad,
+    comision: texto(fd, "comision"),
+    docente: texto(fd, "docente"),
+    observaciones: texto(fd, "observaciones"),
+  };
+}
+
+async function leerAula(fd: FormData): Promise<{ id: number; nombre: string }> {
+  const aulaId = entero(fd, "aula_id");
+  if (!aulaId) throw new Aviso("Elegí el aula.");
+  const [aula] = (await sql`
+    SELECT id, nombre, activa FROM aulas WHERE id = ${aulaId}
+  `) as { id: number; nombre: string; activa: boolean }[];
+  if (!aula) throw new Aviso("Esa aula no existe.");
+  if (!aula.activa) throw new Aviso(`${aula.nombre} está desactivada y no se puede asignar.`);
+  return aula;
+}
+
+function leerHorario(fd: FormData): { inicio: string; fin: string } {
+  const inicio = texto(fd, "hora_inicio");
+  const fin = texto(fd, "hora_fin");
+  const problema = problemaDeHorario(inicio, fin);
+  if (problema) throw new Aviso(problema);
+  return { inicio: inicio!, fin: fin! };
+}
+
+function avisoDeChoques(cantidadFechas: number, choques: Awaited<ReturnType<typeof buscarChoques>>) {
+  const fechas = new Set(choques.map((c) => c.fecha)).size;
+  const lineas = choques.slice(0, 15).map(describirChoque);
+  if (choques.length > 15) lineas.push(`…y ${choques.length - 15} choques más.`);
+  const mensaje =
+    cantidadFechas === 1
+      ? "El aula ya está ocupada en ese horario. No se cargó nada."
+      : `El aula ya está ocupada en ${fechas} de las ${cantidadFechas} fechas pedidas. No se cargó nada: elegí otra aula u otro horario.`;
+  return { mensaje, detalles: lineas };
+}
+
+export async function crearAsignacion(
+  _prev: ResultadoAsignar,
+  fd: FormData
+): Promise<ResultadoAsignar> {
+  const envio = Date.now();
+  try {
+    await exigirAdmin();
+    await ensureSchema();
+
+    const tipo = fd.get("tipo") === "recurrente" ? "recurrente" : "especifica";
+    const d = await leerDescripcion(fd);
+    const aula = await leerAula(fd);
+    const horario = leerHorario(fd);
+    const hoyStr = hoy();
+
+    type Plan = { dia: number | null; desde: string; hasta: string; fechas: string[] };
+    const planes: Plan[] = [];
+    const salteadas: string[] = [];
+
+    if (tipo === "especifica") {
+      const fecha = texto(fd, "fecha");
+      if (!esFecha(fecha)) throw new Aviso("Falta la fecha.");
+      if (fecha < hoyStr) throw new Aviso("No se puede asignar en una fecha que ya pasó.");
+      if (diaSemana(fecha) === 7) throw new Aviso("Los domingos no se asignan aulas.");
+      const feriado = (await feriadosEntre(fecha, fecha)).get(fecha);
+      if (feriado) throw new Aviso(`El ${fechaLarga(fecha)} es feriado (${feriado}).`);
+      planes.push({ dia: null, desde: fecha, hasta: fecha, fechas: [fecha] });
+    } else {
+      const desdePedido = texto(fd, "desde");
+      const hasta = texto(fd, "hasta");
+      if (!esFecha(desdePedido) || !esFecha(hasta)) throw new Aviso("Faltan las fechas de inicio y fin de la serie.");
+      if (hasta < desdePedido) throw new Aviso("La fecha de fin es anterior a la de inicio.");
+      if (hasta < hoyStr) throw new Aviso("La serie termina antes de hoy: no hay fechas para cargar.");
+      if (hasta > sumarDias(desdePedido, 400)) throw new Aviso("La serie no puede durar más de un año.");
+      // Si el cuatrimestre ya empezó, se carga desde hoy: el pasado no se asigna.
+      const desde = desdePedido < hoyStr ? hoyStr : desdePedido;
+
+      const dias = [...new Set(fd.getAll("dias").map(Number))]
+        .filter((n) => Number.isInteger(n) && n >= 1 && n <= 6)
+        .sort();
+      if (dias.length === 0) throw new Aviso("Marcá al menos un día de la semana.");
+
+      const feriados = await feriadosEntre(desde, hasta);
+      for (const dia of dias) {
+        const fechas: string[] = [];
+        for (const f of fechasDelDia(desde, hasta, dia)) {
+          if (feriados.has(f)) salteadas.push(`${fechaConDia(f)}: feriado (${feriados.get(f)})`);
+          else fechas.push(f);
+        }
+        if (fechas.length > 0) planes.push({ dia, desde, hasta, fechas });
+      }
+      if (planes.length === 0) {
+        throw new Aviso("En ese rango no cae ningún día hábil de los marcados.");
+      }
+    }
+
+    const franjas: Franja[] = planes.flatMap((p) =>
+      p.fechas.map((fecha) => ({
+        fecha,
+        aula_id: aula.id,
+        hora_inicio: horario.inicio,
+        hora_fin: horario.fin,
+      }))
+    );
+    const choques = await buscarChoques(franjas);
+    if (choques.length > 0) {
+      return { ok: false, envio, ...avisoDeChoques(franjas.length, choques) };
+    }
+
+    // Una sentencia por serie, todas en la misma transacción: o se carga todo
+    // o nada. La base vuelve a revisar los choques al insertar.
+    const consultas: Consulta[] = planes.map((p) => ({
+      text: `WITH nueva AS (
+               INSERT INTO asignaciones
+                 (tipo, area_id, materia_id, actividad, comision, docente, observaciones,
+                  aula_id, dia_semana, fecha_inicio, fecha_fin, hora_inicio, hora_fin)
+               VALUES ($1, $2::int, $3::int, $4, $5, $6, $7, $8::int, $9::int,
+                       $10::date, $11::date, $12::time, $13::time)
+               RETURNING id
+             )
+             INSERT INTO ocurrencias (asignacion_id, fecha, aula_id, hora_inicio, hora_fin)
+             SELECT nueva.id, f::date, $8::int, $12::time, $13::time
+               FROM nueva, jsonb_array_elements_text($14::jsonb) AS f
+             RETURNING asignacion_id`,
+      params: [
+        tipo, d.areaId, d.materiaId, d.actividad, d.comision, d.docente, d.observaciones,
+        aula.id, p.dia, p.desde, p.hasta, horario.inicio, horario.fin, JSON.stringify(p.fechas),
+      ],
+    }));
+
+    let resultados;
+    try {
+      resultados = await transaccion(consultas);
+    } catch (error) {
+      if (esSuperposicion(error)) {
+        const nuevos = await buscarChoques(franjas);
+        return { ok: false, envio, ...avisoDeChoques(franjas.length, nuevos) };
+      }
+      throw error;
+    }
+
+    const creadas = planes.map((p, i) => ({
+      id: Number(resultados[i][0].asignacion_id),
+      etiqueta:
+        p.dia === null
+          ? `${fechaLarga(p.desde, true)}, ${horario.inicio} a ${horario.fin}`
+          : `${DIAS_PLURAL[p.dia]} de ${horario.inicio} a ${horario.fin} (${p.fechas.length} fechas)`,
+    }));
+
+    revalidatePath("/", "layout");
+
+    const mensaje =
+      tipo === "especifica"
+        ? `Listo: ${aula.nombre} quedó asignada el ${fechaLarga(planes[0].desde)} de ${horario.inicio} a ${horario.fin}.`
+        : `Listo: se cargaron ${franjas.length} fechas en ${aula.nombre}.`;
+    return {
+      ok: true,
+      envio,
+      mensaje,
+      creadas,
+      detalles: salteadas.length > 0 ? ["No se cargaron por feriado:", ...salteadas] : undefined,
+    };
+  } catch (error) {
+    return { ok: false, envio, mensaje: mensajeDeError(error) };
+  }
+}
+
+/* ====================================================================== */
+/* Cambios sobre lo ya cargado (vuelven a la pantalla con un aviso)        */
+/* ====================================================================== */
+
+type Salida = string | { mensaje: string; destino: string };
+
+async function ejecutar(fd: FormData, porDefecto: string, fn: () => Promise<Salida>): Promise<never> {
+  const volver = rutaSegura(fd.get("volver"), porDefecto);
+  let destino: string;
+  try {
+    await exigirAdmin();
+    await ensureSchema();
+    const salida = await fn();
+    destino =
+      typeof salida === "string"
+        ? conAviso(volver, salida, "ok")
+        : conAviso(salida.destino, salida.mensaje, "ok");
+    revalidatePath("/", "layout");
+  } catch (error) {
+    destino = conAviso(volver, mensajeDeError(error), "error");
+  }
+  redirect(destino);
+}
+
+type FilaOcurrencia = {
+  id: number;
+  asignacion_id: number;
+  fecha: string;
+  estado: string;
+  aula_id: number;
+  hora_inicio: string;
+  hora_fin: string;
+};
+
+async function leerOcurrencia(fd: FormData): Promise<FilaOcurrencia> {
+  const id = entero(fd, "ocurrencia_id");
+  const [fila] = (await sql`
+    SELECT id, asignacion_id, to_char(fecha, 'YYYY-MM-DD') AS fecha, estado, aula_id,
+           to_char(hora_inicio, 'HH24:MI') AS hora_inicio,
+           to_char(hora_fin, 'HH24:MI') AS hora_fin
+      FROM ocurrencias WHERE id = ${id}
+  `) as FilaOcurrencia[];
+  if (!fila) throw new Aviso("Esa fecha ya no existe.");
+  if (fila.fecha < hoy()) throw new Aviso("Las fechas que ya pasaron no se modifican.");
+  return fila;
+}
+
+/** Suspende una sola fecha de una serie (o la fecha de una específica). */
+export async function cancelarFecha(fd: FormData): Promise<void> {
+  await ejecutar(fd, "/agenda", async () => {
+    const o = await leerOcurrencia(fd);
+    const motivo = texto(fd, "motivo");
+    await sql`
+      UPDATE ocurrencias
+         SET estado = 'cancelada', motivo = ${motivo}, updated_at = NOW()
+       WHERE id = ${o.id}
+    `;
+    return `Se suspendió la fecha del ${fechaLarga(o.fecha)}. El aula quedó libre en ese horario.`;
+  });
+}
+
+/** Vuelve a habilitar una fecha suspendida, si el aula sigue libre. */
+export async function reactivarFecha(fd: FormData): Promise<void> {
+  await ejecutar(fd, "/agenda", async () => {
+    const o = await leerOcurrencia(fd);
+    const feriado = (await feriadosEntre(o.fecha, o.fecha)).get(o.fecha);
+    if (feriado) throw new Aviso(`El ${fechaLarga(o.fecha)} es feriado (${feriado}).`);
+    const choques = await buscarChoques(
+      [{ fecha: o.fecha, aula_id: o.aula_id, hora_inicio: o.hora_inicio, hora_fin: o.hora_fin }],
+      [o.id]
+    );
+    if (choques.length > 0) {
+      throw new Aviso(`No se puede reactivar: ${describirChoque(choques[0])}. Movela a otra aula u otro horario.`);
+    }
+    await sql`
+      UPDATE ocurrencias
+         SET estado = 'activa', motivo = NULL, feriado_id = NULL, updated_at = NOW()
+       WHERE id = ${o.id}
+    `;
+    return `Se reactivó la fecha del ${fechaLarga(o.fecha)}.`;
+  });
+}
+
+/** Cambia el aula o el horario de una sola fecha, sin tocar el resto de la serie. */
+export async function moverFecha(fd: FormData): Promise<void> {
+  await ejecutar(fd, "/agenda", async () => {
+    const o = await leerOcurrencia(fd);
+    const aula = await leerAula(fd);
+    const horario = leerHorario(fd);
+    const nota = texto(fd, "motivo");
+
+    const feriado = (await feriadosEntre(o.fecha, o.fecha)).get(o.fecha);
+    if (feriado) throw new Aviso(`El ${fechaLarga(o.fecha)} es feriado (${feriado}).`);
+
+    const choques = await buscarChoques(
+      [{ fecha: o.fecha, aula_id: aula.id, hora_inicio: horario.inicio, hora_fin: horario.fin }],
+      [o.id]
+    );
+    if (choques.length > 0) throw new Aviso(`No se puede: ${describirChoque(choques[0])}.`);
+
+    await sql`
+      UPDATE ocurrencias o
+         SET aula_id = ${aula.id}::int,
+             hora_inicio = ${horario.inicio}::time,
+             hora_fin = ${horario.fin}::time,
+             estado = 'activa',
+             feriado_id = NULL,
+             motivo = ${nota},
+             modificada = (${aula.id}::int <> a.aula_id
+                           OR ${horario.inicio}::time <> a.hora_inicio
+                           OR ${horario.fin}::time <> a.hora_fin),
+             updated_at = NOW()
+        FROM asignaciones a
+       WHERE a.id = o.asignacion_id AND o.id = ${o.id}
+    `;
+    return `Listo: el ${fechaLarga(o.fecha)} se usa ${aula.nombre}, de ${horario.inicio} a ${horario.fin}.`;
+  });
+}
+
+/**
+ * Edita una asignación. Lo descriptivo (materia, comisión, docente…) cambia
+ * para todas las fechas. El aula y el horario cambian desde la fecha elegida
+ * en adelante, salvo en las fechas que se cambiaron una por una, que quedan
+ * como estaban.
+ */
+export async function editarAsignacion(fd: FormData): Promise<void> {
+  await ejecutar(fd, "/agenda", async () => {
+    const id = entero(fd, "asignacion_id");
+    const [actual] = (await sql`
+      SELECT id, aula_id, to_char(hora_inicio, 'HH24:MI') AS hora_inicio,
+             to_char(hora_fin, 'HH24:MI') AS hora_fin
+        FROM asignaciones WHERE id = ${id}
+    `) as { id: number; aula_id: number; hora_inicio: string; hora_fin: string }[];
+    if (!actual) throw new Aviso("Esa asignación ya no existe.");
+
+    const d = await leerDescripcion(fd);
+    const aula = await leerAula(fd);
+    const horario = leerHorario(fd);
+    const hoyStr = hoy();
+    const desdePedido = texto(fd, "aplicar_desde");
+    const desde = esFecha(desdePedido) && desdePedido > hoyStr ? desdePedido : hoyStr;
+
+    const cambiaLugar =
+      aula.id !== actual.aula_id ||
+      horario.inicio !== actual.hora_inicio ||
+      horario.fin !== actual.hora_fin;
+
+    const consultas: Consulta[] = [
+      {
+        text: `UPDATE asignaciones
+                  SET area_id = $2::int, materia_id = $3::int, actividad = $4, comision = $5,
+                      docente = $6, observaciones = $7, aula_id = $8::int,
+                      hora_inicio = $9::time, hora_fin = $10::time, updated_at = NOW()
+                WHERE id = $1::int`,
+        params: [
+          actual.id, d.areaId, d.materiaId, d.actividad, d.comision, d.docente,
+          d.observaciones, aula.id, horario.inicio, horario.fin,
+        ],
+      },
+    ];
+
+    let afectadas = 0;
+    if (cambiaLugar) {
+      const objetivo = (await sql`
+        SELECT id, to_char(fecha, 'YYYY-MM-DD') AS fecha, estado
+          FROM ocurrencias
+         WHERE asignacion_id = ${actual.id} AND fecha >= ${desde}::date AND NOT modificada
+      `) as { id: number; fecha: string; estado: string }[];
+
+      const choques = await buscarChoques(
+        objetivo
+          .filter((o) => o.estado === "activa")
+          .map((o) => ({ fecha: o.fecha, aula_id: aula.id, hora_inicio: horario.inicio, hora_fin: horario.fin })),
+        objetivo.map((o) => o.id)
+      );
+      if (choques.length > 0) {
+        const lineas = choques.slice(0, 3).map(describirChoque).join("; ");
+        throw new Aviso(
+          `No se guardó: con el aula o el horario nuevos choca en ${choques.length} fecha(s). ${lineas}${choques.length > 3 ? "…" : ""}`
+        );
+      }
+
+      afectadas = objetivo.length;
+      consultas.push({
+        text: `UPDATE ocurrencias
+                  SET aula_id = $2::int, hora_inicio = $3::time, hora_fin = $4::time, updated_at = NOW()
+                WHERE id IN (SELECT (x)::int FROM jsonb_array_elements_text($1::jsonb) AS x)`,
+        params: [JSON.stringify(objetivo.map((o) => o.id)), aula.id, horario.inicio, horario.fin],
+      });
+    }
+
+    await transaccion(consultas);
+
+    if (!cambiaLugar) return "Se guardaron los cambios.";
+    return afectadas > 0
+      ? `Se guardaron los cambios. Aula y horario nuevos en ${afectadas} fecha(s) desde el ${fechaLarga(desde)}.`
+      : "Se guardaron los datos, pero no quedaba ninguna fecha por delante a la que cambiarle el aula o el horario.";
+  });
+}
+
+export async function eliminarAsignacion(fd: FormData): Promise<void> {
+  await ejecutar(fd, "/agenda?vista=lista", async () => {
+    const id = entero(fd, "asignacion_id");
+    if (fd.get("confirmar") !== "si") {
+      throw new Aviso("Para eliminar, marcá la casilla de confirmación.");
+    }
+    const filas = await sql`DELETE FROM asignaciones WHERE id = ${id} RETURNING id`;
+    if (filas.length === 0) throw new Aviso("Esa asignación ya no existe.");
+    return {
+      mensaje: "Se eliminó la asignación con todas sus fechas. Las aulas quedaron libres.",
+      destino: "/agenda?vista=lista",
+    };
+  });
+}

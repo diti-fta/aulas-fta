@@ -1,0 +1,27 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  color-scheme: light;
+}
+.dark {
+  color-scheme: dark;
+}
+
+/* Las fechas suspendidas se ven rayadas en las grillas. */
+.rayado {
+  background-image: repeating-linear-gradient(
+    135deg,
+    rgb(161 161 170 / 0.18) 0 6px,
+    transparent 6px 12px
+  );
+}
+
+/* <details> sin el triángulo por defecto: se usa para los paneles de edición. */
+details > summary {
+  list-style: none;
+}
+details > summary::-webkit-details-marker {
+  display: none;
+}
