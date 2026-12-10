@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { Building2, LogIn, LogOut, MonitorPlay, Settings } from "lucide-react";
+import { Building2, GraduationCap, LogIn, LogOut, MonitorPlay, Settings } from "lucide-react";
 import { isAdmin } from "@/lib/auth";
 import { salir } from "@/app/acciones";
 import { BotonTema } from "@/components/BotonTema";
@@ -16,19 +16,24 @@ export default async function SitioLayout({ children }: { children: React.ReactN
       <header className="sticky top-0 z-30 border-b border-zinc-200 bg-white/90 backdrop-blur dark:border-zinc-800 dark:bg-zinc-950/90">
         <div className="mx-auto max-w-7xl px-4">
           <div className="flex items-center justify-between gap-3 pt-3">
-            <Link href="/agenda" className="flex items-center gap-2.5">
-              <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-emerald-600 text-white">
+            <Link href="/agenda" className="flex min-w-0 items-center gap-2.5">
+              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-emerald-600 text-white">
                 <Building2 className="h-5 w-5" />
               </span>
-              <span className="leading-tight">
+              <span className="min-w-0 leading-tight">
                 <span className="block text-sm font-semibold">Aulas FTA</span>
-                <span className="block text-xs text-zinc-500 dark:text-zinc-400">
+                <span className="block truncate text-xs text-zinc-500 dark:text-zinc-400">
                   Facultad de Turismo y Ambiente · UPC
                 </span>
               </span>
             </Link>
 
-            <div className="flex items-center gap-1">
+            <div className="flex shrink-0 items-center gap-1">
+              {/* La consulta pública, tal como la ven los estudiantes en el celular. */}
+              <Link href="/clases" className={icono} title="Vista de estudiantes: dónde tiene clase cada carrera y año">
+                <GraduationCap className="h-5 w-5" />
+                <span className="hidden md:inline">Vista de estudiantes</span>
+              </Link>
               {/* <a> y no <Link>: la pantalla se recarga sola cada 15 segundos y,
                   si se entra con navegación interna, al volver atrás el navegador
                   igual cumple esa recarga y devuelve a la pantalla. */}
