@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { headers } from "next/headers";
-import { Building2 } from "lucide-react";
+import { ArrowLeft, Building2 } from "lucide-react";
+import { isAdmin } from "@/lib/auth";
 import { feriadosEntre, ocurrenciasEntre, titulo } from "@/lib/datos";
 import { ahora, capitalizar, diaSemana, esFecha, esHora, fechaLarga, hoy, minutos } from "@/lib/fechas";
 
@@ -38,10 +39,11 @@ export default async function Pantalla({
   const hora = simulada ?? ahora();
   const esHoy = fecha === hoyStr || simulada !== null;
 
-  const [usos, feriados, cabeceras] = await Promise.all([
+  const [usos, feriados, cabeceras, admin] = await Promise.all([
     ocurrenciasEntre({ desde: fecha, hasta: fecha }),
     feriadosEntre(fecha, fecha),
     headers(),
+    isAdmin(),
   ]);
 
   const vigentes = usos
@@ -165,8 +167,23 @@ export default async function Pantalla({
           )}
         </main>
 
-        <footer className="shrink-0 truncate border-t border-zinc-800 pt-[1.5vh] text-[min(1.15vw,1.9vh)] text-zinc-400">
-          Agenda completa y disponibilidad de aulas: <span className="font-medium text-zinc-200">{host}/agenda</span>
+        <footer className="flex shrink-0 items-center justify-between gap-6 border-t border-zinc-800 pt-[1.5vh] text-[min(1.15vw,1.9vh)] text-zinc-400">
+          <span className="truncate">
+            Agenda completa y disponibilidad de aulas: <span className="font-medium text-zinc-200">{host}/agenda</span>
+          </span>
+          {/* Solo con la sesión de administración: el televisor no tiene sesión
+              y no muestra un botón que nadie puede tocar. */}
+          {/* <a> y no <Link>: con navegación interna el navegador conserva el
+              cambio de página pendiente y a los segundos vuelve a la pantalla. */}
+          {admin && (
+            <a
+              href="/agenda"
+              className="inline-flex shrink-0 items-center gap-[0.4vw] rounded-lg border border-zinc-700 px-[0.8vw] py-[0.5vh] text-zinc-300 transition hover:border-zinc-500 hover:bg-zinc-800 hover:text-white"
+            >
+              <ArrowLeft className="h-[1.1em] w-[1.1em]" />
+              Volver a la agenda
+            </a>
+          )}
         </footer>
       </div>
     </div>

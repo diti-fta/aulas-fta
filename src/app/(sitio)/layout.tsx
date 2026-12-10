@@ -29,10 +29,13 @@ export default async function SitioLayout({ children }: { children: React.ReactN
             </Link>
 
             <div className="flex items-center gap-1">
-              <Link href="/pantalla" className={icono} title="Pantalla para el televisor de la entrada">
+              {/* <a> y no <Link>: la pantalla se recarga sola cada 15 segundos y,
+                  si se entra con navegación interna, al volver atrás el navegador
+                  igual cumple esa recarga y devuelve a la pantalla. */}
+              <a href="/pantalla" className={icono} title="Pantalla para el televisor de la entrada">
                 <MonitorPlay className="h-5 w-5" />
                 <span className="hidden md:inline">Pantalla</span>
-              </Link>
+              </a>
               {admin && (
                 <Link href="/admin/aulas" className={icono} title="Aulas, carreras, materias y feriados">
                   <Settings className="h-5 w-5" />
