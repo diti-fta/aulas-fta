@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { isAdmin } from "@/lib/auth";
 import { listarAreas, listarAulas, listarMaterias } from "@/lib/datos";
 import { esFecha, esHora, hoy } from "@/lib/fechas";
+import { EnlaceClases } from "@/components/EnlaceClases";
 import { FormAsignar, type ValoresIniciales } from "@/components/FormAsignar";
 import { FormIngreso } from "@/components/FormIngreso";
 import { tarjeta } from "@/components/ui";
@@ -39,6 +40,7 @@ export default async function Asignar({ searchParams }: { searchParams: Promise<
             administración.
           </p>
           <FormIngreso siguiente="/asignar" />
+          <EnlaceClases className="mt-5" />
         </div>
       </div>
     );

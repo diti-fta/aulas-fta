@@ -63,6 +63,8 @@ export type Ocurrencia = {
   area_tipo: "carrera" | "secretaria";
   responsable: string | null;
   materia: string | null;
+  /** El año de la materia en el plan de estudios, si la clase tiene materia. */
+  anio: number | null;
   actividad: string | null;
   comision: string | null;
   docente: string | null;
@@ -171,7 +173,7 @@ const COLUMNAS_OCURRENCIA = `
   o.aula_id, au.nombre AS aula,
   a.aula_id AS aula_habitual_id, auh.nombre AS aula_habitual,
   a.tipo, a.area_id, ar.nombre AS area, ar.tipo AS area_tipo, ar.responsable,
-  m.nombre AS materia, a.actividad, a.comision, a.docente, a.observaciones
+  m.nombre AS materia, m.anio, a.actividad, a.comision, a.docente, a.observaciones
 `;
 
 const ORIGEN_OCURRENCIA = `

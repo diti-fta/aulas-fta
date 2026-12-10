@@ -89,6 +89,19 @@ export function fechasDelDia(desde: string, hasta: string, dia: number): string[
   return salida;
 }
 
+/** Cuántos días van de una fecha a otra (0 si son la misma). */
+export function diasEntre(desde: string, hasta: string): number {
+  const [y1, m1, d1] = partes(desde);
+  const [y2, m2, d2] = partes(hasta);
+  return Math.round((Date.UTC(y2, m2 - 1, d2) - Date.UTC(y1, m1 - 1, d1)) / 86_400_000);
+}
+
+/** «11 de marzo» (con el año si se pide). */
+export function diaYMes(fecha: string, conAnio = false): string {
+  const [y, m, d] = partes(fecha);
+  return `${d} de ${MESES[m - 1]}${conAnio ? ` de ${y}` : ""}`;
+}
+
 /** «HH:MM» → minutos desde la medianoche. */
 export function minutos(hora: string): number {
   const [h, m] = hora.split(":").map(Number);

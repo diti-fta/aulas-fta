@@ -169,7 +169,7 @@ export default async function Pantalla({
 
         <footer className="flex shrink-0 items-center justify-between gap-6 border-t border-zinc-800 pt-[1.5vh] text-[min(1.15vw,1.9vh)] text-zinc-400">
           <span className="truncate">
-            Agenda completa y disponibilidad de aulas: <span className="font-medium text-zinc-200">{host}/agenda</span>
+            Consultá tus clases y aulas desde el celular: <span className="font-medium text-zinc-200">{host}/clases</span>
           </span>
           {/* Solo con la sesión de administración: el televisor no tiene sesión
               y no muestra un botón que nadie puede tocar. */}

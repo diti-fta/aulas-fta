@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import { Lock } from "lucide-react";
 import { isAdmin } from "@/lib/auth";
 import { rutaSegura } from "@/lib/formularios";
+import { EnlaceClases } from "@/components/EnlaceClases";
 import { FormIngreso } from "@/components/FormIngreso";
 import { tarjeta } from "@/components/ui";
 
@@ -33,7 +34,8 @@ export default async function Ingresar({
           </div>
         </div>
         <FormIngreso siguiente={destino} />
-        <p className="mt-5 text-xs text-zinc-500 dark:text-zinc-400">
+        <EnlaceClases className="mt-5" />
+        <p className="mt-4 text-xs text-zinc-500 dark:text-zinc-400">
           Para consultar la agenda o la disponibilidad no hace falta ingresar.
         </p>
       </div>
