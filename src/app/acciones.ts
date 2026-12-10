@@ -1,6 +1,6 @@
 "use server";
 
-import { revalidatePath } from "next/cache";
+import { avisarCambio } from "@/lib/cache";
 import { redirect } from "next/navigation";
 import { sql, transaccion, esSuperposicion, type Consulta } from "@/lib/db";
 import { ensureSchema } from "@/lib/schema";
@@ -233,7 +233,7 @@ export async function crearAsignacion(
           : `${DIAS_PLURAL[p.dia]} de ${horario.inicio} a ${horario.fin} (${p.fechas.length} fechas)`,
     }));
 
-    revalidatePath("/", "layout");
+    avisarCambio();
 
     const mensaje =
       tipo === "especifica"
@@ -268,7 +268,7 @@ async function ejecutar(fd: FormData, porDefecto: string, fn: () => Promise<Sali
       typeof salida === "string"
         ? conAviso(volver, salida, "ok")
         : conAviso(salida.destino, salida.mensaje, "ok");
-    revalidatePath("/", "layout");
+    avisarCambio();
   } catch (error) {
     destino = conAviso(volver, mensajeDeError(error), "error");
   }

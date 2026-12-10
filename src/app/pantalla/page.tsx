@@ -1,9 +1,22 @@
 import type { Metadata } from "next";
 import { headers } from "next/headers";
+import { unstable_cache } from "next/cache";
 import { ArrowLeft, Building2 } from "lucide-react";
 import { isAdmin } from "@/lib/auth";
-import { feriadosEntre, ocurrenciasEntre, titulo } from "@/lib/datos";
-import { ahora, capitalizar, diaSemana, esFecha, esHora, fechaLarga, hoy, minutos } from "@/lib/fechas";
+import { ETIQUETA_DATOS } from "@/lib/cache";
+import { feriadosEntre, ocurrenciasEntre, titulo, type Ocurrencia } from "@/lib/datos";
+import {
+  HORA_APERTURA,
+  HORA_CIERRE,
+  ahora,
+  capitalizar,
+  diaSemana,
+  esFecha,
+  esHora,
+  fechaLarga,
+  hoy,
+  minutos,
+} from "@/lib/fechas";
 
 export const metadata: Metadata = { title: "Pantalla" };
 export const dynamic = "force-dynamic";
@@ -12,16 +25,73 @@ export const dynamic = "force-dynamic";
 const POR_PAGINA = 9;
 const SEGUNDOS_POR_PAGINA = 15;
 const SEGUNDOS_SIN_PAGINAS = 60;
+/** De noche y los domingos no hay nada que mostrar: alcanza con mirar cada tanto. */
+const SEGUNDOS_FUERA_DE_HORARIO = 600;
+/** Si la base no respondió, se reintenta pronto. */
+const SEGUNDOS_SIN_CONEXION = 30;
+/**
+ * Lo máximo que se espera a la base. Si se cuelga en vez de fallar, el
+ * pedido quedaría abierto hasta que Vercel lo corte con su propia página de
+ * error, que no se recarga: mejor rendirse antes y mostrar el aviso.
+ */
+const ESPERA_MAXIMA_MS = 8000;
+
+function conLimite<T>(promesa: Promise<T>, ms: number): Promise<T> {
+  return new Promise((resolver, rechazar) => {
+    const reloj = setTimeout(() => rechazar(new Error(`La base no respondió en ${ms / 1000} s`)), ms);
+    promesa.then(
+      (valor) => {
+        clearTimeout(reloj);
+        resolver(valor);
+      },
+      (error) => {
+        clearTimeout(reloj);
+        rechazar(error);
+      }
+    );
+  });
+}
 /** Horario · Materia · Carrera · Aula. */
 const COLUMNAS = "grid grid-cols-[13%_minmax(0,1fr)_20%_24%] gap-x-[1.5vw]";
 
 /**
+ * Lo que la pantalla necesita de un día, guardado en caché.
+ *
+ * El televisor pide la página cada 15 segundos. Si cada pedido fuera a la
+ * base, Neon no se suspendería nunca y la cuota gratuita (100 horas de
+ * cómputo por mes) se agotaría antes de fin de mes, dejando a toda la app sin
+ * base. Con la caché la base solo se despierta cuando alguien guarda algo
+ * (cada escritura vacía la caché: ver lib/cache.ts), al cambiar el día, y una
+ * vez por hora como mucho.
+ */
+const datosDelDia = unstable_cache(
+  async (fecha: string): Promise<{ usos: Ocurrencia[]; feriado: string | null }> => {
+    const [usos, feriados] = await Promise.all([
+      ocurrenciasEntre({ desde: fecha, hasta: fecha }),
+      feriadosEntre(fecha, fecha),
+    ]);
+    return { usos, feriado: feriados.get(fecha) ?? null };
+  },
+  ["pantalla-dia"],
+  { tags: [ETIQUETA_DATOS], revalidate: 60 * 60 }
+);
+
+/**
+ * Pasa a la página siguiente solo si hay conexión. Con un <meta refresh>, un
+ * corte de Wi-Fi justo en el cambio deja al televisor en la página de error
+ * del navegador, que ya no se recarga sola. Así, si no hay conexión, sigue
+ * mostrando lo que tiene, avisa y reintenta cada 10 segundos. Prueba con el
+ * ícono porque es un archivo estático: no despierta la base ni el servidor.
+ */
+const SCRIPT_AVANZAR = `(function(d,s){function ir(){fetch("/icon.svg?c="+Date.now(),{method:"HEAD",cache:"no-store"}).then(function(r){if(!r.ok)throw 0;location.replace(d)}).catch(function(){var a=document.getElementById("sin-conexion");if(a)a.hidden=false;setTimeout(ir,10000)})}setTimeout(ir,s*1000)})`;
+
+/**
  * La pantalla del televisor de la entrada: qué se dicta hoy y dónde.
  *
- * No usa JavaScript: se refresca sola con <meta http-equiv="refresh">, así
- * anda en el navegador de cualquier televisor. Si no entra todo, pasa de
- * página cada SEGUNDOS_POR_PAGINA segundos. Las clases que ya terminaron se
- * van sacando.
+ * Si no entra todo, pasa de página cada SEGUNDOS_POR_PAGINA segundos. Las
+ * clases que ya terminaron se van sacando. El cambio de página lo hace un
+ * script mínimo que reintenta ante cortes; en un navegador sin JavaScript
+ * queda un <meta refresh> de respaldo.
  *
  * Con ?fecha=AAAA-MM-DD&hora=HH:MM se ve como va a estar ese día a esa hora
  * (lo que está en curso, lo que ya terminó): sirve para probarla en el
@@ -38,13 +108,25 @@ export default async function Pantalla({
   const simulada = esHora(sp.hora) ? sp.hora : null;
   const hora = simulada ?? ahora();
   const esHoy = fecha === hoyStr || simulada !== null;
+  const domingo = diaSemana(fecha) === 7;
+  const temprano = esHoy && hora < HORA_APERTURA;
+  const tarde = esHoy && hora >= HORA_CIERRE;
+  // De noche y los domingos no se consulta la base: no hay nada que mostrar.
+  const fueraDeHorario = domingo || temprano || tarde;
 
-  const [usos, feriados, cabeceras, admin] = await Promise.all([
-    ocurrenciasEntre({ desde: fecha, hasta: fecha }),
-    feriadosEntre(fecha, fecha),
-    headers(),
-    isAdmin(),
-  ]);
+  let usos: Ocurrencia[] = [];
+  let feriado: string | null = null;
+  let sinConexion = false;
+  if (!fueraDeHorario) {
+    try {
+      ({ usos, feriado } = await conLimite(datosDelDia(fecha), ESPERA_MAXIMA_MS));
+    } catch (error) {
+      // Mejor un aviso que un error: el televisor sigue andando y reintenta.
+      console.error("La pantalla no pudo leer la base:", error);
+      sinConexion = true;
+    }
+  }
+  const [cabeceras, admin] = await Promise.all([headers(), isAdmin()]);
 
   const vigentes = usos
     .filter((u) => !esHoy || minutos(u.hora_fin) > minutos(hora))
@@ -59,16 +141,41 @@ export default async function Pantalla({
   if (sp.fecha) siguiente.set("fecha", fecha);
   if (simulada) siguiente.set("hora", simulada);
   if (paginas > 1) siguiente.set("p", String(pagina === paginas ? 1 : pagina + 1));
-  const refresco = `${paginas > 1 ? SEGUNDOS_POR_PAGINA : SEGUNDOS_SIN_PAGINAS};url=/pantalla${
-    siguiente.size ? `?${siguiente}` : ""
-  }`;
+  const destino = `/pantalla${siguiente.size ? `?${siguiente}` : ""}`;
+  const segundos = sinConexion
+    ? SEGUNDOS_SIN_CONEXION
+    : fueraDeHorario
+      ? SEGUNDOS_FUERA_DE_HORARIO
+      : paginas > 1
+        ? SEGUNDOS_POR_PAGINA
+        : SEGUNDOS_SIN_PAGINAS;
+
+  const mensaje = sinConexion
+    ? "Sin conexión con el sistema. Reintentando…"
+    : feriado
+      ? `Feriado: ${feriado}`
+      : domingo
+        ? "Los domingos no hay actividad."
+        : temprano
+          ? `Las clases del día aparecen desde las ${HORA_APERTURA}.`
+          : tarde || (esHoy && filas.length === 0 && usos.length > 0)
+            ? "No quedan más clases por hoy."
+            : filas.length === 0
+              ? "No hay clases cargadas para este día."
+              : null;
 
   const host = cabeceras.get("x-forwarded-host") ?? cabeceras.get("host") ?? "";
-  const feriado = feriados.get(fecha);
 
   return (
     <div className="dark">
-      <meta httpEquiv="refresh" content={refresco} />
+      <script dangerouslySetInnerHTML={{ __html: `${SCRIPT_AVANZAR}(${JSON.stringify(destino)},${segundos})` }} />
+      {/* Respaldo para un navegador sin JavaScript. Va como texto para que
+          React no lo suba al <head>, donde valdría también con JavaScript. */}
+      <noscript
+        dangerouslySetInnerHTML={{
+          __html: `<meta http-equiv="refresh" content="${segundos};url=${destino.replace(/&/g, "&amp;")}">`,
+        }}
+      />
       {/* Todo mide en proporción al alto de la pantalla y nada se sale: en un
           televisor no hay cómo desplazarse, lo que queda abajo no se ve. */}
       <div className="flex h-screen flex-col overflow-hidden bg-zinc-950 px-[3vw] py-[2.5vh] text-zinc-50">
@@ -88,6 +195,10 @@ export default async function Pantalla({
               <p className="truncate text-[min(1.4vw,2.2vh)] text-zinc-400">
                 Facultad de Turismo y Ambiente · {capitalizar(fechaLarga(fecha))}
                 {simulada && <span className="text-amber-400"> · Vista de prueba</span>}
+                <span id="sin-conexion" hidden={!sinConexion} className="text-amber-400">
+                  {" "}
+                  · Sin conexión, reintentando…
+                </span>
               </p>
             </div>
           </div>
@@ -105,10 +216,8 @@ export default async function Pantalla({
         {paginas > 1 && <Avance pagina={pagina} paginas={paginas} segundos={SEGUNDOS_POR_PAGINA} />}
 
         <main className="flex min-h-0 flex-1 flex-col py-[1.8vh]">
-          {feriado || diaSemana(fecha) === 7 ? (
-            <Mensaje>{feriado ? `Feriado: ${feriado}` : "Los domingos no hay actividad."}</Mensaje>
-          ) : filas.length === 0 ? (
-            <Mensaje>{esHoy && usos.length > 0 ? "No quedan más clases por hoy." : "No hay clases cargadas para este día."}</Mensaje>
+          {mensaje ? (
+            <Mensaje>{mensaje}</Mensaje>
           ) : (
             <>
               <div

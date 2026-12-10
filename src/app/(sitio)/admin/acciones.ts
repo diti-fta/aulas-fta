@@ -1,6 +1,6 @@
 "use server";
 
-import { revalidatePath } from "next/cache";
+import { avisarCambio } from "@/lib/cache";
 import { redirect } from "next/navigation";
 import { sql } from "@/lib/db";
 import { ensureSchema } from "@/lib/schema";
@@ -15,7 +15,7 @@ async function ejecutar(fd: FormData, porDefecto: string, fn: () => Promise<stri
     await exigirAdmin();
     await ensureSchema();
     destino = conAviso(volver, await fn(), "ok");
-    revalidatePath("/", "layout");
+    avisarCambio();
   } catch (error) {
     destino = conAviso(volver, mensajeDeError(error), "error");
   }
