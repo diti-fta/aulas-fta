@@ -3,6 +3,7 @@ import { Plus, Save, Trash2 } from "lucide-react";
 import { listarAulas } from "@/lib/datos";
 import { actualizarAula, crearAula, eliminarAula } from "../acciones";
 import { Aviso } from "@/components/Aviso";
+import { exigirSeccion } from "@/lib/paginas";
 import { botonChico, botonPrimario, campo, etiqueta, tarjeta } from "@/components/ui";
 
 export const metadata: Metadata = { title: "Aulas" };
@@ -12,6 +13,7 @@ const VOLVER = "/admin/aulas";
 
 export default async function AdminAulas({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
   const sp = await searchParams;
+  await exigirSeccion("/admin/aulas");
   const aulas = await listarAulas();
 
   return (

@@ -47,9 +47,6 @@ export function mensajeDeError(error: unknown): string {
     case "23503":
       return "Está en uso en alguna asignación, así que no se puede borrar. Podés desactivarlo.";
   }
-  if (error instanceof Error && error.message.includes("contraseña de administración")) {
-    return error.message;
-  }
   console.error(error);
   return "Algo falló al guardar. Probá de nuevo en un momento.";
 }

@@ -3,6 +3,8 @@ import { Plus, Save, Trash2 } from "lucide-react";
 import { listarAreas, listarMaterias } from "@/lib/datos";
 import { actualizarMateria, crearMaterias, eliminarMateria } from "../acciones";
 import { Aviso } from "@/components/Aviso";
+import { exigirSeccion } from "@/lib/paginas";
+import { areasPermitidas } from "@/lib/permisos";
 import { SelectQueEnvia } from "@/components/EnvioAutomatico";
 import { botonChico, botonPrimario, botonSecundario, campo, etiqueta, tarjeta } from "@/components/ui";
 
@@ -11,9 +13,14 @@ export const dynamic = "force-dynamic";
 
 export default async function AdminMaterias({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
   const sp = await searchParams;
-  const [areas, todas] = await Promise.all([listarAreas(), listarMaterias()]);
+  const usuario = await exigirSeccion("/admin/materias");
+  const [todasLasAreas, todas] = await Promise.all([listarAreas(), listarMaterias()]);
+  // Cada cuenta ve y maneja solo las materias de sus carreras o áreas.
+  const areas = areasPermitidas(usuario, todasLasAreas);
   const carreras = areas.filter((a) => a.tipo === "carrera");
-  const areaId = sp.area && /^\d+$/.test(sp.area) ? Number(sp.area) : carreras[0]?.id ?? null;
+  const secretarias = areas.filter((a) => a.tipo === "secretaria");
+  const pedida = sp.area && /^\d+$/.test(sp.area) ? Number(sp.area) : null;
+  const areaId = areas.some((a) => a.id === pedida) ? pedida : (carreras[0] ?? secretarias[0])?.id ?? null;
   const materias = todas.filter((m) => m.area_id === areaId);
   const area = areas.find((a) => a.id === areaId);
   const volver = `/admin/materias?area=${areaId ?? ""}`;
@@ -25,22 +32,24 @@ export default async function AdminMaterias({ searchParams }: { searchParams: Pr
       <form method="get" className="flex flex-wrap items-center gap-2">
         <label htmlFor="area" className="text-sm font-medium">Carrera</label>
         <SelectQueEnvia id="area" name="area" defaultValue={areaId ?? ""} className={`${campo} w-auto`}>
-          <optgroup label="Carreras">
-            {carreras.map((a) => (
-              <option key={a.id} value={a.id}>
-                {a.nombre} ({todas.filter((m) => m.area_id === a.id).length})
-              </option>
-            ))}
-          </optgroup>
-          <optgroup label="Secretarías y áreas">
-            {areas
-              .filter((a) => a.tipo === "secretaria")
-              .map((a) => (
+          {carreras.length > 0 && (
+            <optgroup label="Carreras">
+              {carreras.map((a) => (
                 <option key={a.id} value={a.id}>
                   {a.nombre} ({todas.filter((m) => m.area_id === a.id).length})
                 </option>
               ))}
-          </optgroup>
+            </optgroup>
+          )}
+          {secretarias.length > 0 && (
+            <optgroup label="Secretarías y áreas">
+              {secretarias.map((a) => (
+                <option key={a.id} value={a.id}>
+                  {a.nombre} ({todas.filter((m) => m.area_id === a.id).length})
+                </option>
+              ))}
+            </optgroup>
+          )}
         </SelectQueEnvia>
         <noscript>
           <button type="submit" className={botonSecundario}>Ver</button>

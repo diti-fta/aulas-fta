@@ -8,7 +8,7 @@
  * Al cambiar estas sentencias hay que subir SCHEMA_VERSION: si no, la
  * migración no llega a las bases que ya existen.
  */
-export const SCHEMA_VERSION = 1;
+export const SCHEMA_VERSION = 2;
 
 export const SCHEMA_STATEMENTS = [
   // Necesaria para que la base misma impida dos usos del mismo aula que se
@@ -118,6 +118,58 @@ export const SCHEMA_STATEMENTS = [
 
   `CREATE INDEX IF NOT EXISTS ocurrencias_fecha_idx ON ocurrencias (fecha)`,
   `CREATE INDEX IF NOT EXISTS ocurrencias_asignacion_idx ON ocurrencias (asignacion_id)`,
+
+  /* ---------- cuentas y registro de cambios (versión 2) ---------- */
+
+  // Cada persona entra con su correo y su contraseña. El correo se guarda
+  // siempre en minúsculas. `version_sesion` viaja dentro de la cookie:
+  // subirla (al cambiar la contraseña o desactivar la cuenta) cierra todas
+  // las sesiones abiertas de esa persona.
+  //
+  // Roles: «total» puede todo, cuentas incluidas (decanato y dirección de
+  // tecnología); «academico» maneja aulas, feriados y las clases y materias
+  // de cualquier carrera, pero no las cuentas; «area» solo las clases y
+  // materias de las carreras o áreas que tiene a cargo (usuario_areas).
+  `CREATE TABLE IF NOT EXISTS usuarios (
+     id                SERIAL PRIMARY KEY,
+     email             TEXT NOT NULL UNIQUE CHECK (email = lower(email)),
+     nombre            TEXT NOT NULL,
+     rol               TEXT NOT NULL CHECK (rol IN ('total','academico','area')),
+     clave_hash        TEXT NOT NULL,
+     debe_cambiar      BOOLEAN NOT NULL DEFAULT FALSE,
+     activo            BOOLEAN NOT NULL DEFAULT TRUE,
+     version_sesion    INTEGER NOT NULL DEFAULT 1,
+     intentos_fallidos INTEGER NOT NULL DEFAULT 0,
+     bloqueado_hasta   TIMESTAMPTZ,
+     ultimo_ingreso    TIMESTAMPTZ,
+     created_at        TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+     updated_at        TIMESTAMPTZ NOT NULL DEFAULT NOW()
+   )`,
+
+  `CREATE TABLE IF NOT EXISTS usuario_areas (
+     usuario_id INTEGER NOT NULL REFERENCES usuarios(id) ON DELETE CASCADE,
+     area_id    INTEGER NOT NULL REFERENCES areas(id) ON DELETE CASCADE,
+     PRIMARY KEY (usuario_id, area_id)
+   )`,
+
+  // Quién hizo qué y cuándo. `usuario` guarda el nombre y el correo de ese
+  // momento, para que el rastro siga legible aunque la cuenta cambie.
+  // `objeto_id` no es clave foránea a propósito: lo borrado conserva su
+  // historia.
+  `CREATE TABLE IF NOT EXISTS registro (
+     id         SERIAL PRIMARY KEY,
+     momento    TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+     usuario_id INTEGER REFERENCES usuarios(id) ON DELETE SET NULL,
+     usuario    TEXT NOT NULL,
+     accion     TEXT NOT NULL,
+     objeto     TEXT NOT NULL,
+     objeto_id  INTEGER,
+     area_id    INTEGER,
+     detalle    TEXT NOT NULL
+   )`,
+
+  `CREATE INDEX IF NOT EXISTS registro_objeto_idx ON registro (objeto, objeto_id)`,
+  `CREATE INDEX IF NOT EXISTS registro_momento_idx ON registro (momento DESC)`,
 
   /* ---------- datos iniciales (solo si la tabla está vacía) ---------- */
 

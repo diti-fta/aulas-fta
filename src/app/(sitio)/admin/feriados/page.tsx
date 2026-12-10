@@ -5,6 +5,7 @@ import { listarFeriados } from "@/lib/datos";
 import { capitalizar, fechaLarga, hoy } from "@/lib/fechas";
 import { crearFeriados, eliminarFeriado } from "../acciones";
 import { Aviso } from "@/components/Aviso";
+import { exigirSeccion } from "@/lib/paginas";
 import { botonChico, botonPrimario, campo, etiqueta, tarjeta } from "@/components/ui";
 
 export const metadata: Metadata = { title: "Feriados" };
@@ -18,6 +19,7 @@ const TIPOS: Record<string, string> = {
 
 export default async function AdminFeriados({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
   const sp = await searchParams;
+  await exigirSeccion("/admin/feriados");
   const pasados = sp.pasados === "1";
   const hoyStr = hoy();
   const feriados = await listarFeriados(pasados ? undefined : hoyStr);

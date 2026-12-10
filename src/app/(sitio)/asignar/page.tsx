@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
-import { isAdmin } from "@/lib/auth";
+import { estadoPrimerIngreso, usuarioActual } from "@/lib/auth";
+import { areasPermitidas, puedeArea, puedeCargarClases } from "@/lib/permisos";
 import { listarAreas, listarAulas, listarMaterias } from "@/lib/datos";
 import { esFecha, esHora, hoy } from "@/lib/fechas";
 import { EnlaceClases } from "@/components/EnlaceClases";
@@ -30,27 +31,43 @@ function valoresIniciales(p: Params): ValoresIniciales {
 export default async function Asignar({ searchParams }: { searchParams: Promise<Params> }) {
   const params = await searchParams;
 
-  if (!(await isAdmin())) {
+  const usuario = await usuarioActual();
+  if (!usuario) {
+    const primerIngreso = (await estadoPrimerIngreso()) === "pendiente";
     return (
       <div className="mx-auto max-w-sm py-6">
         <div className={`${tarjeta} p-6`}>
           <h1 className="font-semibold">Asignar un aula</h1>
           <p className="mb-5 mt-1 text-sm text-zinc-500 dark:text-zinc-400">
-            Las asignaciones las cargan coordinación de carreras y gestión. Ingresá con la contraseña de
-            administración.
+            Las asignaciones las cargan coordinación de carreras y gestión. Ingresá con tu correo y tu contraseña.
           </p>
-          <FormIngreso siguiente="/asignar" />
+          <FormIngreso siguiente="/asignar" primerIngreso={primerIngreso} />
           <EnlaceClases className="mt-5" />
         </div>
       </div>
     );
   }
 
-  const [areas, materias, aulas] = await Promise.all([
+  if (!puedeCargarClases(usuario)) {
+    return (
+      <div className={`${tarjeta} mx-auto max-w-md p-6 text-sm`}>
+        <h1 className="font-semibold">Asignar un aula</h1>
+        <p className="mt-2 text-zinc-600 dark:text-zinc-300">
+          Tu cuenta todavía no tiene ninguna carrera ni área a cargo, así que no puede cargar clases. Pedile al decanato
+          o a tecnología que te la asignen.
+        </p>
+      </div>
+    );
+  }
+
+  const [todasLasAreas, todasLasMaterias, aulas] = await Promise.all([
     listarAreas(true),
     listarMaterias(true),
     listarAulas(true),
   ]);
+  // Solo las carreras o áreas que la cuenta puede tocar.
+  const areas = areasPermitidas(usuario, todasLasAreas);
+  const materias = todasLasMaterias.filter((m) => puedeArea(usuario, m.area_id));
 
   return (
     <div>

@@ -40,7 +40,8 @@ export function FormAsignar({
   const [resultado, accion, enviando] = useActionState<ResultadoAsignar, FormData>(crearAsignacion, null);
 
   const [tipo, setTipo] = useState<"especifica" | "recurrente">(inicial.tipo ?? "especifica");
-  const [areaId, setAreaId] = useState("");
+  // Con una sola carrera o área a cargo, ya viene elegida.
+  const [areaId, setAreaId] = useState(areas.length === 1 ? String(areas[0].id) : "");
   const [materiaId, setMateriaId] = useState("");
   const [actividad, setActividad] = useState("");
   const [comision, setComision] = useState("");

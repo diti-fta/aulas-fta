@@ -1,7 +1,8 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { CheckCircle2, DoorClosed, DoorOpen, Info, Search, Users } from "lucide-react";
-import { isAdmin } from "@/lib/auth";
+import { usuarioActual } from "@/lib/auth";
+import { puedeCargarClases } from "@/lib/permisos";
 import { feriadosEntre, listarAulas, ocupacionEn, titulo, type Ocurrencia } from "@/lib/datos";
 import {
   DIAS,
@@ -195,8 +196,9 @@ async function Resultados(props: {
     descripcion = `todos los ${DIAS_PLURAL[dia].toLowerCase()} del ${fechaCorta(desde)} al ${fechaCorta(hasta)} (${fechas.length} fechas), de ${hi} a ${hf}`;
   }
 
+  // «Asignar acá» solo para quien puede cargar clases (en cualquier aula libre).
   const [admin, aulas, ocupacion] = await Promise.all([
-    isAdmin(),
+    usuarioActual().then(puedeCargarClases),
     listarAulas(true),
     ocupacionEn(fechas, hi, hf),
   ]);

@@ -1,6 +1,6 @@
 import Link from "next/link";
-import { Building2, GraduationCap, LogIn, LogOut, MonitorPlay, Settings } from "lucide-react";
-import { isAdmin } from "@/lib/auth";
+import { Building2, GraduationCap, KeyRound, LogIn, LogOut, MonitorPlay, Settings } from "lucide-react";
+import { usuarioActual } from "@/lib/auth";
 import { salir } from "@/app/acciones";
 import { BotonTema } from "@/components/BotonTema";
 import { Pestanas } from "@/components/Pestanas";
@@ -9,7 +9,8 @@ const icono =
   "inline-flex items-center gap-1.5 rounded-lg p-2 text-sm text-zinc-500 transition hover:bg-zinc-100 hover:text-zinc-900 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-zinc-100";
 
 export default async function SitioLayout({ children }: { children: React.ReactNode }) {
-  const admin = await isAdmin();
+  const usuario = await usuarioActual();
+  const admin = usuario !== null;
 
   return (
     <div className="flex min-h-screen flex-col">
@@ -42,15 +43,24 @@ export default async function SitioLayout({ children }: { children: React.ReactN
                 <span className="hidden md:inline">Pantalla</span>
               </a>
               {admin && (
-                <Link href="/admin/aulas" className={icono} title="Aulas, carreras, materias y feriados">
+                <Link href="/admin" className={icono} title="Aulas, carreras, materias, feriados y tu cuenta">
                   <Settings className="h-5 w-5" />
                   <span className="hidden md:inline">Administración</span>
                 </Link>
               )}
               <BotonTema />
+              {usuario && (
+                <Link
+                  href="/admin/cuenta"
+                  className="hidden max-w-[10rem] truncate rounded-lg px-2 py-2 text-xs text-zinc-500 transition hover:bg-zinc-100 hover:text-zinc-900 lg:inline dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-zinc-100"
+                  title={`Sesión de ${usuario.nombre} (${usuario.email})`}
+                >
+                  {usuario.nombre}
+                </Link>
+              )}
               {admin ? (
                 <form action={salir}>
-                  <button type="submit" className={icono} title="Cerrar la sesión de administración">
+                  <button type="submit" className={icono} title="Cerrar la sesión">
                     <LogOut className="h-5 w-5" />
                     <span className="hidden md:inline">Salir</span>
                   </button>
@@ -67,7 +77,20 @@ export default async function SitioLayout({ children }: { children: React.ReactN
         </div>
       </header>
 
-      <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-6">{children}</main>
+      <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-6">
+        {usuario?.debeCambiar && (
+          <Link
+            href="/admin/cuenta"
+            className="mb-5 flex items-center gap-3 rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900 transition hover:bg-amber-100 dark:border-amber-800 dark:bg-amber-950/50 dark:text-amber-100 dark:hover:bg-amber-950"
+          >
+            <KeyRound className="h-4 w-4 shrink-0" />
+            <span>
+              Entraste con una contraseña provisoria. <strong>Cambiala acá</strong> para poder guardar cambios.
+            </span>
+          </Link>
+        )}
+        {children}
+      </main>
 
       <footer className="border-t border-zinc-200 py-4 text-center text-xs text-zinc-500 dark:border-zinc-800 dark:text-zinc-500">
         Facultad de Turismo y Ambiente — Universidad Provincial de Córdoba

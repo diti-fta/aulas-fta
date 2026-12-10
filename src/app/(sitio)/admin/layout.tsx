@@ -1,11 +1,14 @@
 import { redirect } from "next/navigation";
-import { isAdmin } from "@/lib/auth";
+import { usuarioActual } from "@/lib/auth";
+import { nombreDeRol } from "@/lib/permisos";
+import { SECCIONES } from "@/lib/paginas";
 import { SubNav } from "@/components/SubNav";
 
 export const dynamic = "force-dynamic";
 
 export default async function AdminLayout({ children }: { children: React.ReactNode }) {
-  if (!(await isAdmin())) redirect("/ingresar?siguiente=/admin/aulas");
+  const usuario = await usuarioActual();
+  if (!usuario) redirect("/ingresar?siguiente=/admin");
 
   return (
     <div className="space-y-6">
@@ -13,17 +16,11 @@ export default async function AdminLayout({ children }: { children: React.ReactN
         <div>
           <h1 className="text-xl font-semibold">Administración</h1>
           <p className="mt-1 text-sm text-zinc-500 dark:text-zinc-400">
-            Las listas que usa el formulario de asignación.
+            {usuario.nombre} · {nombreDeRol(usuario.rol)}
           </p>
         </div>
         <SubNav
-          items={[
-            { href: "/admin/aulas", texto: "Aulas" },
-            { href: "/admin/areas", texto: "Carreras y áreas" },
-            { href: "/admin/materias", texto: "Materias" },
-            { href: "/admin/feriados", texto: "Feriados" },
-            { href: "/admin/clave", texto: "Contraseña" },
-          ]}
+          items={SECCIONES.filter((s) => s.puede(usuario)).map(({ href, texto }) => ({ href, texto }))}
         />
       </div>
       {children}

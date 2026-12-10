@@ -2,7 +2,9 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ArrowLeft, Ban, MoveRight, Pencil, RotateCcw, Trash2 } from "lucide-react";
-import { isAdmin } from "@/lib/auth";
+import { usuarioActual } from "@/lib/auth";
+import { areasPermitidas, puedeArea } from "@/lib/permisos";
+import { historialDe, momentoLegible } from "@/lib/registro";
 import {
   asignacionPorId,
   listarAreas,
@@ -49,10 +51,18 @@ export default async function DetalleAsignacion({
   const a = await asignacionPorId(Number(id), hoyStr);
   if (!a) notFound();
 
-  const [admin, fechas] = await Promise.all([isAdmin(), ocurrenciasDeAsignacion(a.id)]);
-  const [aulas, areas, materias] = admin
-    ? await Promise.all([listarAulas(true), listarAreas(true), listarMaterias(true)])
-    : [[], [], []];
+  const [usuario, fechas] = await Promise.all([usuarioActual(), ocurrenciasDeAsignacion(a.id)]);
+  // Edita solo quien tiene a cargo la carrera o el área de esta clase. El
+  // resto de las cuentas la ve, con su historial, pero sin poder tocarla.
+  const admin = puedeArea(usuario, a.area_id);
+  const [aulas, todasLasAreas, todasLasMaterias, historial] = await Promise.all([
+    admin ? listarAulas(true) : [],
+    admin ? listarAreas(true) : [],
+    admin ? listarMaterias(true) : [],
+    usuario ? historialDe("asignacion", a.id) : [],
+  ]);
+  const areas = areasPermitidas(usuario, todasLasAreas);
+  const materias = todasLasMaterias.filter((m) => puedeArea(usuario, m.area_id));
 
   const base = `/asignaciones/${a.id}`;
   const pendientes = fechas.filter((f) => f.fecha >= hoyStr);
@@ -99,6 +109,12 @@ export default async function DetalleAsignacion({
           />
           <Dato titulo="Observaciones" valor={a.observaciones} />
         </dl>
+
+        {usuario && !admin && (
+          <p className="mt-5 border-t border-zinc-200 pt-4 text-sm text-zinc-500 dark:border-zinc-800 dark:text-zinc-400">
+            Solo lectura: esta clase es de {a.area}, que no está entre tus carreras o áreas.
+          </p>
+        )}
 
         {admin && (
           <div className="mt-5 space-y-3 border-t border-zinc-200 pt-4 dark:border-zinc-800">
@@ -313,6 +329,28 @@ export default async function DetalleAsignacion({
           })}
         </ul>
       </section>
+
+      {/* ------------------------------------------------ Historial (solo con sesión) */}
+      {usuario && (
+        <section className={tarjeta}>
+          <h2 className="border-b border-zinc-200 px-5 py-3 text-sm font-semibold dark:border-zinc-800">Historial de cambios</h2>
+          {historial.length === 0 ? (
+            <p className="px-5 py-3 text-sm text-zinc-500 dark:text-zinc-400">
+              Sin cambios anotados. El registro empezó a llevarse con las cuentas personales; lo cargado antes no tiene autor.
+            </p>
+          ) : (
+            <ul className="divide-y divide-zinc-100 text-sm dark:divide-zinc-800">
+              {historial.map((h) => (
+                <li key={h.id} className="grid gap-x-4 gap-y-0.5 px-5 py-2.5 md:grid-cols-[9rem_12rem_1fr]">
+                  <span className="tabular-nums text-zinc-500 dark:text-zinc-400">{momentoLegible(h.ms)}</span>
+                  <span className="truncate font-medium" title={h.usuario}>{h.usuario.replace(/\s*\(.*\)$/, "")}</span>
+                  <span>{h.detalle}</span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+      )}
     </div>
   );
 }

@@ -2,19 +2,43 @@
 
 import { avisarCambio } from "@/lib/cache";
 import { redirect } from "next/navigation";
-import { sql } from "@/lib/db";
+import { codigoError, sql, transaccion } from "@/lib/db";
 import { ensureSchema } from "@/lib/schema";
-import { changePassword, createSessionCookie, exigirAdmin } from "@/lib/auth";
+import {
+  LARGO_MINIMO_CLAVE,
+  cambiarMiClave,
+  esEmail,
+  exigir,
+  exigirUsuario,
+  generarClaveProvisoria,
+  hashear,
+  normalizarEmail,
+} from "@/lib/auth";
+import {
+  ROLES,
+  nombreDeRol,
+  puedeArea,
+  puedeAulasYFeriados,
+  puedeCuentas,
+  type Rol,
+  type Usuario,
+} from "@/lib/permisos";
+import { registrar } from "@/lib/registro";
 import { diaSemana, esFecha, fechaLarga, sumarDias } from "@/lib/fechas";
 import { Aviso, conAviso, entero, mensajeDeError, rutaSegura, texto } from "@/lib/formularios";
 
-async function ejecutar(fd: FormData, porDefecto: string, fn: () => Promise<string>): Promise<never> {
+async function ejecutar(
+  fd: FormData,
+  porDefecto: string,
+  fn: (u: Usuario) => Promise<string>,
+  opciones?: { aunqueSeaProvisoria?: boolean }
+): Promise<never> {
   const volver = rutaSegura(fd.get("volver"), porDefecto);
   let destino: string;
   try {
-    await exigirAdmin();
+    const u = await exigirUsuario(opciones);
     await ensureSchema();
-    destino = conAviso(volver, await fn(), "ok");
+    destino = conAviso(volver, await fn(u), "ok");
     avisarCambio();
   } catch (error) {
     destino = conAviso(volver, mensajeDeError(error), "error");
@@ -23,6 +47,22 @@ async function ejecutar(fd: FormData, porDefecto: string, fn: () => Promise<stri
 }
 
 const activo = (fd: FormData) => fd.get("activa") === "on";
+
+const SIN_PERMISO_AULAS = "Las aulas y los feriados los administran el decanato y la secretaría académica.";
+const SIN_PERMISO_CUENTAS = "Las cuentas y la lista de carreras y áreas solo las maneja la administración total.";
+
+/** «nombre: A → B» por cada dato que cambió. */
+function diferencias(pares: [string, unknown, unknown][]): string[] {
+  const mostrar = (v: unknown) =>
+    v === null || v === undefined || v === "" ? "—" : typeof v === "boolean" ? (v ? "sí" : "no") : String(v);
+  return pares
+    .filter(([, antes, despues]) => mostrar(antes) !== mostrar(despues))
+    .map(([nombre, antes, despues]) => `${nombre}: ${mostrar(antes)} → ${mostrar(despues)}`);
+}
+
+function frase(accion: string, cosa: string, cambios: string[]): string {
+  return cambios.length > 0 ? `${accion} ${cosa}: ${cambios.join("; ")}.` : `Guardó ${cosa} sin cambios.`;
+}
 
 /* ---------- aulas ---------- */
 
@@ -35,36 +75,67 @@ function leerAula(fd: FormData) {
 }
 
 export async function crearAula(fd: FormData) {
-  await ejecutar(fd, "/admin/aulas", async () => {
+  await ejecutar(fd, "/admin/aulas", async (u) => {
+    exigir(puedeAulasYFeriados(u), SIN_PERMISO_AULAS);
     const a = leerAula(fd);
-    await sql`
+    const [nueva] = (await sql`
       INSERT INTO aulas (nombre, capacidad, equipamiento, orden)
       VALUES (${a.nombre}, ${a.capacidad}, ${a.equipamiento},
               COALESCE(NULLIF(${a.orden}::int, 0), (SELECT COALESCE(MAX(orden), 0) + 1 FROM aulas)))
-    `;
+      RETURNING id
+    `) as { id: number }[];
+    await registrar(u, {
+      accion: "crear",
+      objeto: "aula",
+      objetoId: nueva.id,
+      detalle: `Agregó el aula ${a.nombre} (capacidad ${a.capacidad || "sin dato"}).`,
+    });
     return `Se agregó ${a.nombre}.`;
   });
 }
 
 export async function actualizarAula(fd: FormData) {
-  await ejecutar(fd, "/admin/aulas", async () => {
+  await ejecutar(fd, "/admin/aulas", async (u) => {
+    exigir(puedeAulasYFeriados(u), SIN_PERMISO_AULAS);
     const id = entero(fd, "id");
     const a = leerAula(fd);
+    const [antes] = (await sql`
+      SELECT nombre, capacidad, equipamiento, orden, activa FROM aulas WHERE id = ${id}
+    `) as { nombre: string; capacidad: number; equipamiento: string | null; orden: number; activa: boolean }[];
+    if (!antes) throw new Aviso("Esa aula ya no existe.");
     await sql`
       UPDATE aulas
          SET nombre = ${a.nombre}, capacidad = ${a.capacidad}, equipamiento = ${a.equipamiento},
              orden = ${a.orden}, activa = ${activo(fd)}
        WHERE id = ${id}
     `;
+    await registrar(u, {
+      accion: "modificar",
+      objeto: "aula",
+      objetoId: id,
+      detalle: frase(
+        "Modificó",
+        `el aula ${antes.nombre}`,
+        diferencias([
+          ["nombre", antes.nombre, a.nombre],
+          ["capacidad", antes.capacidad, a.capacidad],
+          ["equipamiento", antes.equipamiento, a.equipamiento],
+          ["orden", antes.orden, a.orden],
+          ["activa", antes.activa, activo(fd)],
+        ])
+      ),
+    });
     return `Se guardó ${a.nombre}.`;
   });
 }
 
 export async function eliminarAula(fd: FormData) {
-  await ejecutar(fd, "/admin/aulas", async () => {
+  await ejecutar(fd, "/admin/aulas", async (u) => {
+    exigir(puedeAulasYFeriados(u), SIN_PERMISO_AULAS);
     const id = entero(fd, "id");
     const filas = (await sql`DELETE FROM aulas WHERE id = ${id} RETURNING nombre`) as { nombre: string }[];
     if (!filas[0]) throw new Aviso("Esa aula ya no existe.");
+    await registrar(u, { accion: "eliminar", objeto: "aula", objetoId: id, detalle: `Eliminó el aula ${filas[0].nombre}.` });
     return `Se eliminó ${filas[0].nombre}.`;
   });
 }
@@ -76,40 +147,73 @@ function leerArea(fd: FormData) {
   if (!nombre) throw new Aviso("Falta el nombre.");
   const tipo = fd.get("tipo") === "secretaria" ? "secretaria" : "carrera";
   const email = texto(fd, "email");
-  if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new Aviso("El correo no parece válido.");
+  if (email && !esEmail(email)) throw new Aviso("El correo no parece válido.");
   return { nombre, tipo, responsable: texto(fd, "responsable"), email };
 }
 
 export async function crearArea(fd: FormData) {
-  await ejecutar(fd, "/admin/areas", async () => {
+  await ejecutar(fd, "/admin/areas", async (u) => {
+    exigir(puedeCuentas(u), SIN_PERMISO_CUENTAS);
     const a = leerArea(fd);
-    await sql`
+    const [nueva] = (await sql`
       INSERT INTO areas (nombre, tipo, responsable, email)
       VALUES (${a.nombre}, ${a.tipo}, ${a.responsable}, ${a.email})
-    `;
+      RETURNING id
+    `) as { id: number }[];
+    await registrar(u, {
+      accion: "crear",
+      objeto: "area",
+      objetoId: nueva.id,
+      areaId: nueva.id,
+      detalle: `Agregó ${a.tipo === "carrera" ? "la carrera" : "el área"} ${a.nombre}.`,
+    });
     return `Se agregó ${a.nombre}.`;
   });
 }
 
 export async function actualizarArea(fd: FormData) {
-  await ejecutar(fd, "/admin/areas", async () => {
+  await ejecutar(fd, "/admin/areas", async (u) => {
+    exigir(puedeCuentas(u), SIN_PERMISO_CUENTAS);
     const id = entero(fd, "id");
     const a = leerArea(fd);
+    const [antes] = (await sql`
+      SELECT nombre, tipo, responsable, email, activa FROM areas WHERE id = ${id}
+    `) as { nombre: string; tipo: string; responsable: string | null; email: string | null; activa: boolean }[];
+    if (!antes) throw new Aviso("Esa área ya no existe.");
     await sql`
       UPDATE areas
          SET nombre = ${a.nombre}, tipo = ${a.tipo}, responsable = ${a.responsable},
              email = ${a.email}, activa = ${activo(fd)}
        WHERE id = ${id}
     `;
+    await registrar(u, {
+      accion: "modificar",
+      objeto: "area",
+      objetoId: id,
+      areaId: id,
+      detalle: frase(
+        "Modificó",
+        antes.nombre,
+        diferencias([
+          ["nombre", antes.nombre, a.nombre],
+          ["tipo", antes.tipo, a.tipo],
+          ["responsable", antes.responsable, a.responsable],
+          ["correo", antes.email, a.email],
+          ["activa", antes.activa, activo(fd)],
+        ])
+      ),
+    });
     return `Se guardó ${a.nombre}.`;
   });
 }
 
 export async function eliminarArea(fd: FormData) {
-  await ejecutar(fd, "/admin/areas", async () => {
+  await ejecutar(fd, "/admin/areas", async (u) => {
+    exigir(puedeCuentas(u), SIN_PERMISO_CUENTAS);
     const id = entero(fd, "id");
     const filas = (await sql`DELETE FROM areas WHERE id = ${id} RETURNING nombre`) as { nombre: string }[];
     if (!filas[0]) throw new Aviso("Esa área ya no existe.");
+    await registrar(u, { accion: "eliminar", objeto: "area", objetoId: id, areaId: id, detalle: `Eliminó ${filas[0].nombre}.` });
     return `Se eliminó ${filas[0].nombre}.`;
   });
 }
@@ -122,11 +226,23 @@ function leerAnio(fd: FormData): number | null {
   return anio;
 }
 
+/** El nombre de la carrera o área, si existe y la cuenta puede manejar sus materias. */
+async function areaPermitida(u: Usuario, areaId: number | null): Promise<string> {
+  if (!areaId) throw new Aviso("Elegí la carrera.");
+  const [area] = (await sql`SELECT nombre FROM areas WHERE id = ${areaId}`) as { nombre: string }[];
+  if (!area) throw new Aviso("Esa carrera o área no existe.");
+  exigir(
+    puedeArea(u, areaId),
+    `Las materias de ${area.nombre} las maneja quien tiene esa carrera o área a cargo.`
+  );
+  return area.nombre;
+}
+
 /** Una o muchas: el campo admite una materia por renglón. */
 export async function crearMaterias(fd: FormData) {
-  await ejecutar(fd, "/admin/materias", async () => {
+  await ejecutar(fd, "/admin/materias", async (u) => {
     const areaId = entero(fd, "area_id");
-    if (!areaId) throw new Aviso("Elegí la carrera.");
+    const area = await areaPermitida(u, areaId);
     const anio = leerAnio(fd);
     const nombres = [
       ...new Set(
@@ -138,13 +254,23 @@ export async function crearMaterias(fd: FormData) {
     ];
     if (nombres.length === 0) throw new Aviso("Escribí al menos una materia.");
 
-    const filas = await sql`
+    const filas = (await sql`
       INSERT INTO materias (area_id, nombre, anio)
       SELECT ${areaId}::int, n, ${anio}::int
         FROM jsonb_array_elements_text(${JSON.stringify(nombres)}::jsonb) AS n
       ON CONFLICT (area_id, nombre) DO NOTHING
-      RETURNING id
-    `;
+      RETURNING id, nombre
+    `) as { id: number; nombre: string }[];
+    if (filas.length > 0) {
+      const lista = filas.slice(0, 10).map((f) => `«${f.nombre}»`).join(", ");
+      await registrar(u, {
+        accion: "crear",
+        objeto: "materia",
+        objetoId: filas.length === 1 ? filas[0].id : null,
+        areaId,
+        detalle: `Agregó ${filas.length} materia(s) a ${area}${anio ? ` (${anio}.º año)` : ""}: ${lista}${filas.length > 10 ? "…" : ""}.`,
+      });
+    }
     const repetidas = nombres.length - filas.length;
     return repetidas > 0
       ? `Se agregaron ${filas.length} materia(s). ${repetidas} ya estaban cargadas.`
@@ -152,27 +278,67 @@ export async function crearMaterias(fd: FormData) {
   });
 }
 
+type FilaMateria = { area_id: number; area: string; nombre: string; anio: number | null; activa: boolean };
+
+async function materiaPermitida(u: Usuario, id: number | null): Promise<FilaMateria> {
+  const [m] = (await sql`
+    SELECT m.area_id, ar.nombre AS area, m.nombre, m.anio, m.activa
+      FROM materias m JOIN areas ar ON ar.id = m.area_id
+     WHERE m.id = ${id}
+  `) as FilaMateria[];
+  if (!m) throw new Aviso("Esa materia ya no existe.");
+  exigir(puedeArea(u, m.area_id), `Las materias de ${m.area} las maneja quien tiene esa carrera o área a cargo.`);
+  return m;
+}
+
 export async function actualizarMateria(fd: FormData) {
-  await ejecutar(fd, "/admin/materias", async () => {
+  await ejecutar(fd, "/admin/materias", async (u) => {
     const id = entero(fd, "id");
+    const antes = await materiaPermitida(u, id);
     const nombre = texto(fd, "nombre");
     if (!nombre) throw new Aviso("Falta el nombre de la materia.");
     const areaId = entero(fd, "area_id");
-    if (!areaId) throw new Aviso("Elegí la carrera.");
+    // Pasarla a otra carrera también exige poder en la de destino.
+    const area = await areaPermitida(u, areaId);
+    const anio = leerAnio(fd);
     await sql`
       UPDATE materias
-         SET nombre = ${nombre}, area_id = ${areaId}, anio = ${leerAnio(fd)}, activa = ${activo(fd)}
+         SET nombre = ${nombre}, area_id = ${areaId}, anio = ${anio}, activa = ${activo(fd)}
        WHERE id = ${id}
     `;
+    await registrar(u, {
+      accion: "modificar",
+      objeto: "materia",
+      objetoId: id,
+      areaId,
+      detalle: frase(
+        "Modificó",
+        `la materia «${antes.nombre}» de ${antes.area}`,
+        diferencias([
+          ["nombre", antes.nombre, nombre],
+          ["carrera", antes.area, area],
+          ["año", antes.anio, anio],
+          ["activa", antes.activa, activo(fd)],
+        ])
+      ),
+    });
     return `Se guardó ${nombre}.`;
   });
 }
 
 export async function eliminarMateria(fd: FormData) {
-  await ejecutar(fd, "/admin/materias", async () => {
+  await ejecutar(fd, "/admin/materias", async (u) => {
     const id = entero(fd, "id");
+    const m = await materiaPermitida(u, id);
     const filas = (await sql`DELETE FROM materias WHERE id = ${id} RETURNING nombre`) as { nombre: string }[];
     if (!filas[0]) throw new Aviso("Esa materia ya no existe.");
+    await registrar(u, {
+      accion: "eliminar",
+      objeto: "materia",
+      objetoId: id,
+      areaId: m.area_id,
+      detalle: `Eliminó la materia «${m.nombre}» de ${m.area}.`,
+    });
     return `Se eliminó ${filas[0].nombre}.`;
   });
 }
@@ -184,7 +350,8 @@ export async function eliminarMateria(fd: FormData) {
  * estaban cargadas esos días se suspenden solas, con el feriado como motivo.
  */
 export async function crearFeriados(fd: FormData) {
-  await ejecutar(fd, "/admin/feriados", async () => {
+  await ejecutar(fd, "/admin/feriados", async (u) => {
+    exigir(puedeAulasYFeriados(u), SIN_PERMISO_AULAS);
     const desde = texto(fd, "desde");
     const hastaPedido = texto(fd, "hasta");
     const nombre = texto(fd, "nombre");
@@ -223,6 +390,16 @@ export async function crearFeriados(fd: FormData) {
 
     const cuantos =
       fechas.length === 1 ? `el feriado del ${fechaLarga(desde, true)}` : `${nuevos.length} día(s) de feriado`;
+    if (nuevos.length > 0) {
+      await registrar(u, {
+        accion: "crear",
+        objeto: "feriado",
+        objetoId: nuevos.length === 1 ? nuevos[0].id : null,
+        detalle:
+          `Cargó «${nombre}»: ${fechas.length === 1 ? `el ${fechaLarga(desde, true)}` : `${nuevos.length} día(s) del ${fechaLarga(desde, true)} al ${fechaLarga(hasta, true)}`}` +
+          (suspendidas.length > 0 ? `. Se suspendieron ${suspendidas.length} clase(s).` : "."),
+      });
+    }
     const repetidos = fechas.length - nuevos.length;
     return [
       `Se cargó ${cuantos}.`,
@@ -239,7 +416,8 @@ export async function crearFeriados(fd: FormData) {
  * por él, salvo que mientras tanto alguien haya ocupado el aula.
  */
 export async function eliminarFeriado(fd: FormData) {
-  await ejecutar(fd, "/admin/feriados", async () => {
+  await ejecutar(fd, "/admin/feriados", async (u) => {
+    exigir(puedeAulasYFeriados(u), SIN_PERMISO_AULAS);
     const id = entero(fd, "id");
     const reactivadas = await sql`
       UPDATE ocurrencias o
@@ -253,28 +431,232 @@ export async function eliminarFeriado(fd: FormData) {
       RETURNING o.id
     `;
     const borrado = (await sql`
-      DELETE FROM feriados WHERE id = ${id} RETURNING to_char(fecha, 'YYYY-MM-DD') AS fecha
-    `) as { fecha: string }[];
+      DELETE FROM feriados WHERE id = ${id}
+      RETURNING to_char(fecha, 'YYYY-MM-DD') AS fecha, nombre
+    `) as { fecha: string; nombre: string }[];
     if (!borrado[0]) throw new Aviso("Ese feriado ya no existe.");
+    await registrar(u, {
+      accion: "eliminar",
+      objeto: "feriado",
+      objetoId: id,
+      detalle:
+        `Borró el feriado «${borrado[0].nombre}» del ${fechaLarga(borrado[0].fecha, true)}` +
+        (reactivadas.length > 0 ? `. Volvieron ${reactivadas.length} clase(s) a la agenda.` : "."),
+    });
     return reactivadas.length > 0
       ? `Se borró el feriado del ${fechaLarga(borrado[0].fecha)} y volvieron ${reactivadas.length} clase(s) a la agenda.`
       : `Se borró el feriado del ${fechaLarga(borrado[0].fecha)}.`;
   });
 }
 
-/* ---------- contraseña ---------- */
+/* ---------- mi cuenta ---------- */
 
 export async function cambiarClave(fd: FormData) {
-  await ejecutar(fd, "/admin/clave", async () => {
-    const actual = String(fd.get("actual") ?? "");
-    const nueva = String(fd.get("nueva") ?? "");
-    const repetida = String(fd.get("repetida") ?? "");
-    if (nueva.length < 8) throw new Aviso("La contraseña nueva tiene que tener al menos 8 caracteres.");
-    if (nueva !== repetida) throw new Aviso("Las dos contraseñas nuevas no coinciden.");
-    if (!(await changePassword(actual, nueva))) throw new Aviso("La contraseña actual no es correcta.");
-    // Cambiar la contraseña rota el secreto de las sesiones: se vuelve a
-    // firmar la de esta persona para que no la saque a ella también.
-    await createSessionCookie();
-    return "Se cambió la contraseña. Las sesiones abiertas en otros dispositivos se cerraron.";
+  await ejecutar(
+    fd,
+    "/admin/cuenta",
+    async (u) => {
+      const actual = String(fd.get("actual") ?? "");
+      const nueva = String(fd.get("nueva") ?? "");
+      const repetida = String(fd.get("repetida") ?? "");
+      if (nueva.length < LARGO_MINIMO_CLAVE) {
+        throw new Aviso(`La contraseña nueva tiene que tener al menos ${LARGO_MINIMO_CLAVE} caracteres.`);
+      }
+      if (nueva !== repetida) throw new Aviso("Las dos contraseñas nuevas no coinciden.");
+      if (nueva === actual) throw new Aviso("La contraseña nueva tiene que ser distinta de la actual.");
+      if (!(await cambiarMiClave(u, actual, nueva))) throw new Aviso("La contraseña actual no es correcta.");
+      await registrar(u, { accion: "cambiar_clave", objeto: "usuario", objetoId: u.id, detalle: "Cambió su contraseña." });
+      return "Se cambió tu contraseña. Tus sesiones abiertas en otros dispositivos se cerraron.";
+    },
+    { aunqueSeaProvisoria: true }
+  );
+}
+
+/* ---------- cuentas de usuario ---------- */
+
+export type ResultadoCuenta = {
+  ok: boolean;
+  mensaje: string;
+  /** La contraseña provisoria: se muestra una sola vez y no se guarda en ningún lado. */
+  clave?: string;
+  email?: string;
+  envio: number;
+} | null;
+
+type DatosCuenta = { nombre: string; email: string; rol: Rol; areas: number[]; nombresAreas: string[] };
+
+async function leerCuenta(fd: FormData): Promise<DatosCuenta> {
+  const nombre = texto(fd, "nombre");
+  if (!nombre) throw new Aviso("Falta el nombre.");
+  const email = normalizarEmail(fd.get("email"));
+  if (!esEmail(email)) throw new Aviso("El correo no parece válido.");
+  const rol = String(fd.get("rol")) as Rol;
+  if (!ROLES.some((r) => r.valor === rol)) throw new Aviso("Elegí el rol.");
+
+  let areas: number[] = [];
+  let nombresAreas: string[] = [];
+  if (rol === "area") {
+    const pedidas = [...new Set(fd.getAll("areas").map(Number))].filter((n) => Number.isInteger(n) && n > 0);
+    const existentes = (await sql`
+      SELECT id, nombre FROM areas
+       WHERE id IN (SELECT (x)::int FROM jsonb_array_elements_text(${JSON.stringify(pedidas)}::jsonb) AS x)
+       ORDER BY nombre
+    `) as { id: number; nombre: string }[];
+    areas = existentes.map((a) => a.id);
+    nombresAreas = existentes.map((a) => a.nombre);
+    if (areas.length === 0) throw new Aviso("Marcá al menos una carrera o área a cargo.");
+  }
+  return { nombre, email, rol, areas, nombresAreas };
+}
+
+function describirCuenta(c: DatosCuenta): string {
+  return `rol ${nombreDeRol(c.rol)}${c.nombresAreas.length > 0 ? `, a cargo de ${c.nombresAreas.join(", ")}` : ""}`;
+}
+
+function correoRepetido(error: unknown): never {
+  if (codigoError(error) === "23505") throw new Aviso("Ya hay una cuenta con ese correo.");
+  throw error;
+}
+
+export async function crearUsuario(_prev: ResultadoCuenta, fd: FormData): Promise<ResultadoCuenta> {
+  const envio = Date.now();
+  try {
+    const u = await exigirUsuario();
+    exigir(puedeCuentas(u), SIN_PERMISO_CUENTAS);
+    await ensureSchema();
+    const c = await leerCuenta(fd);
+    const clave = generarClaveProvisoria();
+
+    const [nuevo] = (await sql(
+      `WITH nuevo AS (
+         INSERT INTO usuarios (email, nombre, rol, clave_hash, debe_cambiar)
+         VALUES ($1, $2, $3, $4, TRUE)
+         RETURNING id
+       ), a AS (
+         INSERT INTO usuario_areas (usuario_id, area_id)
+         SELECT nuevo.id, (x)::int FROM nuevo, jsonb_array_elements_text($5::jsonb) AS x
+       )
+       SELECT id FROM nuevo`,
+      [c.email, c.nombre, c.rol, await hashear(clave), JSON.stringify(c.areas)]
+    ).catch(correoRepetido)) as { id: number }[];
+
+    await registrar(u, {
+      accion: "crear",
+      objeto: "usuario",
+      objetoId: nuevo.id,
+      detalle: `Creó la cuenta de ${c.nombre} (${c.email}), ${describirCuenta(c)}.`,
+    });
+    avisarCambio();
+    return {
+      ok: true,
+      envio,
+      email: c.email,
+      clave,
+      mensaje: `Se creó la cuenta de ${c.nombre}. Pasale esta contraseña provisoria: la va a tener que cambiar antes de guardar cualquier cosa.`,
+    };
+  } catch (error) {
+    return { ok: false, envio, mensaje: mensajeDeError(error) };
+  }
+}
+
+export async function actualizarUsuario(fd: FormData) {
+  await ejecutar(fd, "/admin/usuarios", async (u) => {
+    exigir(puedeCuentas(u), SIN_PERMISO_CUENTAS);
+    const id = entero(fd, "id");
+    const c = await leerCuenta(fd);
+    const queda = fd.get("activo") === "on";
+    if (id === u.id) {
+      exigir(
+        c.rol === "total" && queda,
+        "No podés quitarte la administración total ni desactivar tu propia cuenta: pedíselo a otra cuenta total."
+      );
+    }
+
+    const [antes] = (await sql`
+      SELECT u.nombre, u.email, u.rol, u.activo,
+             COALESCE((SELECT string_agg(ar.nombre, ', ' ORDER BY ar.nombre)
+                         FROM usuario_areas ua JOIN areas ar ON ar.id = ua.area_id
+                        WHERE ua.usuario_id = u.id), '') AS areas
+        FROM usuarios u WHERE u.id = ${id}
+    `) as { nombre: string; email: string; rol: Rol; activo: boolean; areas: string }[];
+    if (!antes) throw new Aviso("Esa cuenta ya no existe.");
+
+    // Desactivar sube la versión de sesión: se le cierran todas al instante.
+    // Un cambio de rol o de áreas no hace falta: se lee en cada pedido.
+    await transaccion([
+      {
+        text: `UPDATE usuarios
+                  SET nombre = $2, email = $3, rol = $4, activo = $5::boolean,
+                      version_sesion = version_sesion + CASE WHEN activo AND NOT $5::boolean THEN 1 ELSE 0 END,
+                      updated_at = NOW()
+                WHERE id = $1::int`,
+        params: [id, c.nombre, c.email, c.rol, queda],
+      },
+      { text: `DELETE FROM usuario_areas WHERE usuario_id = $1::int`, params: [id] },
+      {
+        text: `INSERT INTO usuario_areas (usuario_id, area_id)
+               SELECT $1::int, (x)::int FROM jsonb_array_elements_text($2::jsonb) AS x`,
+        params: [id, JSON.stringify(c.areas)],
+      },
+    ]).catch(correoRepetido);
+
+    await registrar(u, {
+      accion: queda ? "modificar" : "desactivar",
+      objeto: "usuario",
+      objetoId: id,
+      detalle: frase(
+        "Modificó",
+        `la cuenta de ${antes.nombre}`,
+        diferencias([
+          ["nombre", antes.nombre, c.nombre],
+          ["correo", antes.email, c.email],
+          ["rol", nombreDeRol(antes.rol), nombreDeRol(c.rol)],
+          ["a cargo de", antes.areas, c.nombresAreas.join(", ")],
+          ["activa", antes.activo, queda],
+        ])
+      ),
+    });
+    return queda || !antes.activo
+      ? `Se guardó la cuenta de ${c.nombre}.`
+      : `Se desactivó la cuenta de ${c.nombre} y se cerraron sus sesiones.`;
   });
+}
+
+export async function reiniciarClave(_prev: ResultadoCuenta, fd: FormData): Promise<ResultadoCuenta> {
+  const envio = Date.now();
+  try {
+    const u = await exigirUsuario();
+    exigir(puedeCuentas(u), SIN_PERMISO_CUENTAS);
+    await ensureSchema();
+    const id = entero(fd, "id");
+    exigir(id !== u.id, "Para cambiar tu propia contraseña usá Mi cuenta.");
+
+    const clave = generarClaveProvisoria();
+    const [fila] = (await sql`
+      UPDATE usuarios
+         SET clave_hash = ${await hashear(clave)}, debe_cambiar = TRUE,
+             version_sesion = version_sesion + 1, intentos_fallidos = 0, bloqueado_hasta = NULL,
+             updated_at = NOW()
+       WHERE id = ${id}
+      RETURNING nombre, email
+    `) as { nombre: string; email: string }[];
+    if (!fila) throw new Aviso("Esa cuenta ya no existe.");
+
+    await registrar(u, {
+      accion: "reiniciar_clave",
+      objeto: "usuario",
+      objetoId: id,
+      detalle: `Le dio una contraseña provisoria nueva a ${fila.nombre} (${fila.email}); se le cerraron las sesiones.`,
+    });
+    avisarCambio();
+    return {
+      ok: true,
+      envio,
+      email: fila.email,
+      clave,
+      mensaje: `Nueva contraseña provisoria para ${fila.nombre}. Sus sesiones abiertas se cerraron.`,
+    };
+  } catch (error) {
+    return { ok: false, envio, mensaje: mensajeDeError(error) };
+  }
 }

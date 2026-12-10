@@ -316,7 +316,8 @@ function DialogoNueva({
   const [hasta, setHasta] = useState("");
   const [hi, setHi] = useState(pedido.hi);
   const [hf, setHf] = useState(pedido.hf);
-  const [areaId, setAreaId] = useState("");
+  // Con una sola carrera o área a cargo, ya viene elegida.
+  const [areaId, setAreaId] = useState(areas.length === 1 ? String(areas[0].id) : "");
   const [materiaId, setMateriaId] = useState("");
 
   useEffect(() => {

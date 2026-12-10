@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { Lock } from "lucide-react";
-import { isAdmin } from "@/lib/auth";
+import { estadoPrimerIngreso, isAdmin } from "@/lib/auth";
 import { rutaSegura } from "@/lib/formularios";
 import { EnlaceClases } from "@/components/EnlaceClases";
 import { FormIngreso } from "@/components/FormIngreso";
@@ -18,6 +18,7 @@ export default async function Ingresar({
   const { siguiente } = await searchParams;
   const destino = rutaSegura(siguiente, "/asignar");
   if (await isAdmin()) redirect(destino);
+  const primerIngreso = (await estadoPrimerIngreso()) === "pendiente";
 
   return (
     <div className="mx-auto max-w-sm py-10">
@@ -33,7 +34,7 @@ export default async function Ingresar({
             </p>
           </div>
         </div>
-        <FormIngreso siguiente={destino} />
+        <FormIngreso siguiente={destino} primerIngreso={primerIngreso} />
         <EnlaceClases className="mt-5" />
         <p className="mt-4 text-xs text-zinc-500 dark:text-zinc-400">
           Para consultar la agenda o la disponibilidad no hace falta ingresar.

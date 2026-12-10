@@ -3,6 +3,7 @@ import { Plus, Save, Trash2 } from "lucide-react";
 import { listarAreas } from "@/lib/datos";
 import { actualizarArea, crearArea, eliminarArea } from "../acciones";
 import { Aviso } from "@/components/Aviso";
+import { exigirSeccion } from "@/lib/paginas";
 import { botonChico, botonPrimario, campo, etiqueta, puntoDeArea, tarjeta } from "@/components/ui";
 
 export const metadata: Metadata = { title: "Carreras y áreas" };
@@ -12,6 +13,7 @@ const VOLVER = "/admin/areas";
 
 export default async function AdminAreas({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
   const sp = await searchParams;
+  await exigirSeccion("/admin/areas");
   const areas = await listarAreas();
 
   return (

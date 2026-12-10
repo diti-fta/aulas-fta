@@ -1,7 +1,8 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { ChevronLeft, ChevronRight, ListFilter } from "lucide-react";
-import { isAdmin } from "@/lib/auth";
+import { usuarioActual } from "@/lib/auth";
+import { areasPermitidas, puedeArea, puedeCargarClases } from "@/lib/permisos";
 import {
   feriadosEntre,
   listarAreas,
@@ -49,11 +50,15 @@ export default async function Agenda({ searchParams }: { searchParams: Promise<P
   const hoyStr = hoy();
   const fecha = esFecha(p.fecha) ? p.fecha : hoyStr;
 
-  // Quien ingresó puede asignar arrastrando sobre las grillas.
-  const admin = vista !== "lista" && (await isAdmin());
-  const [areasActivas, materias] = admin
+  // Quien ingresó y tiene alguna carrera o área a cargo puede asignar
+  // arrastrando sobre las grillas, solo para lo suyo.
+  const usuario = vista !== "lista" ? await usuarioActual() : null;
+  const admin = puedeCargarClases(usuario);
+  const [todasLasAreas, todasLasMaterias] = admin
     ? await Promise.all([listarAreas(true), listarMaterias(true)])
     : [[], []];
+  const areasActivas = areasPermitidas(usuario, todasLasAreas);
+  const materias = todasLasMaterias.filter((m) => puedeArea(usuario, m.area_id));
 
   const contenido = (
     <>
