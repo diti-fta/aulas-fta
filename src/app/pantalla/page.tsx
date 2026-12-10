@@ -70,7 +70,11 @@ export default async function Pantalla({
       {/* Todo mide en proporción al alto de la pantalla y nada se sale: en un
           televisor no hay cómo desplazarse, lo que queda abajo no se ve. */}
       <div className="flex h-screen flex-col overflow-hidden bg-zinc-950 px-[3vw] py-[2.5vh] text-zinc-50">
-        <header className="flex shrink-0 items-center justify-between gap-6 border-b border-zinc-800 pb-[1.8vh]">
+        <header
+          className={`flex shrink-0 items-center justify-between gap-6 pb-[1.8vh] ${
+            paginas > 1 ? "" : "border-b border-zinc-800"
+          }`}
+        >
           <div className="flex min-w-0 items-center gap-[1.2vw]">
             <span className="flex h-[6vh] w-[6vh] shrink-0 items-center justify-center rounded-xl bg-emerald-600">
               <Building2 className="h-[3.5vh] w-[3.5vh]" />
@@ -96,6 +100,7 @@ export default async function Pantalla({
             )}
           </div>
         </header>
+        {paginas > 1 && <Avance pagina={pagina} paginas={paginas} segundos={SEGUNDOS_POR_PAGINA} />}
 
         <main className="flex min-h-0 flex-1 flex-col py-[1.8vh]">
           {feriado || diaSemana(fecha) === 7 ? (
@@ -164,6 +169,31 @@ export default async function Pantalla({
           Agenda completa y disponibilidad de aulas: <span className="font-medium text-zinc-200">{host}/agenda</span>
         </footer>
       </div>
+    </div>
+  );
+}
+
+/**
+ * Una barra partida en tantos tramos como páginas: las ya mostradas llenas y
+ * la actual llenándose hasta que cambia. Así se ve que hay más y cuánto falta.
+ * Es solo CSS: la animación arranca de cero cada vez que la página se recarga.
+ */
+function Avance({ pagina, paginas, segundos }: { pagina: number; paginas: number; segundos: number }) {
+  return (
+    <div aria-hidden className="flex h-[0.7vh] min-h-[4px] shrink-0 gap-[0.5vw]">
+      <style>{"@keyframes pantalla-avance{from{transform:scaleX(0)}to{transform:scaleX(1)}}"}</style>
+      {Array.from({ length: paginas }, (_, i) => (
+        <span key={i} className="flex-1 overflow-hidden rounded-full bg-zinc-800">
+          {i < pagina - 1 ? (
+            <span className="block h-full bg-emerald-600" />
+          ) : i === pagina - 1 ? (
+            <span
+              className="block h-full origin-left bg-emerald-500"
+              style={{ animation: `pantalla-avance ${segundos}s linear forwards` }}
+            />
+          ) : null}
+        </span>
+      ))}
     </div>
   );
 }
