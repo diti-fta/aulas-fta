@@ -2,6 +2,11 @@ import Link from "next/link";
 import { titulo, type Ocurrencia } from "@/lib/datos";
 import { HORA_APERTURA, HORA_CIERRE, fechaConDia, minutos } from "@/lib/fechas";
 import { colorDeUso } from "@/components/ui";
+import { Pista } from "@/components/CrearEnGrilla";
+
+/** Las franjas activas de una pista, para que el arrastre sepa qué está tomado. */
+const tomadas = (usos: Ocurrencia[]): [string, string][] =>
+  usos.filter((u) => u.estado === "activa").map((u) => [u.hora_inicio, u.hora_fin]);
 
 const INICIO = minutos(HORA_APERTURA);
 const FIN = minutos(HORA_CIERRE);
@@ -46,11 +51,16 @@ function Bloque({ uso, className, style }: { uso: Ocurrencia; className: string;
 
 /** El edificio en un día: una fila por aula, la hora de izquierda a derecha. */
 export function GrillaDia({
+  fecha,
+  feriado,
   aulas,
   usos,
   ahora,
 }: {
-  aulas: { id: number; nombre: string }[];
+  fecha: string;
+  feriado?: string;
+  /** `inactiva`: un aula desactivada que aparece porque ese día tiene algo. */
+  aulas: { id: number; nombre: string; inactiva?: boolean }[];
   usos: Ocurrencia[];
   /** La hora actual, solo si el día que se muestra es hoy. */
   ahora?: string;
@@ -82,7 +92,15 @@ export function GrillaDia({
               <div className="w-44 shrink-0 truncate px-3 py-3 text-sm font-medium" title={aula.nombre}>
                 {aula.nombre}
               </div>
-              <div className="relative h-14 flex-1" style={fondo}>
+              <Pista
+                orientacion="horizontal"
+                aula={aula}
+                fecha={fecha}
+                ocupados={tomadas(propios)}
+                bloqueo={feriado ? `Feriado: ${feriado}` : aula.inactiva ? "Aula desactivada" : undefined}
+                className="relative h-14 flex-1"
+                style={fondo}
+              >
                 {marcaAhora !== null && (
                   <div className="absolute inset-y-0 z-20 w-0.5 bg-red-500" style={{ left: `${marcaAhora}%` }} />
                 )}
@@ -97,7 +115,7 @@ export function GrillaDia({
                     }}
                   />
                 ))}
-              </div>
+              </Pista>
             </div>
           );
         })}
@@ -110,11 +128,13 @@ const ALTO_HORA = 48;
 
 /** Una aula en una semana, de lunes a sábado: el calendario clásico. */
 export function GrillaSemana({
+  aula,
   fechas,
   usos,
   feriados,
   hoy,
 }: {
+  aula: { id: number; nombre: string };
   fechas: string[];
   usos: Ocurrencia[];
   feriados: Map<string, string>;
@@ -157,8 +177,13 @@ export function GrillaSemana({
             ))}
           </div>
           {fechas.map((f) => (
-            <div
+            <Pista
               key={f}
+              orientacion="vertical"
+              aula={aula}
+              fecha={f}
+              ocupados={tomadas(usos.filter((u) => u.fecha === f))}
+              bloqueo={feriados.has(f) ? `Feriado: ${feriados.get(f)}` : undefined}
               className={`relative flex-1 border-l border-zinc-200 dark:border-zinc-800 ${
                 feriados.has(f) ? "rayado" : ""
               }`}
@@ -177,7 +202,7 @@ export function GrillaSemana({
                     }}
                   />
                 ))}
-            </div>
+            </Pista>
           ))}
         </div>
       </div>

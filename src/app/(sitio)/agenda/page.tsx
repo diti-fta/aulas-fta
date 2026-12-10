@@ -1,11 +1,13 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { ChevronLeft, ChevronRight, ListFilter } from "lucide-react";
+import { isAdmin } from "@/lib/auth";
 import {
   feriadosEntre,
   listarAreas,
   listarAsignaciones,
   listarAulas,
+  listarMaterias,
   ocurrenciasEntre,
   titulo,
   type Ocurrencia,
@@ -26,6 +28,7 @@ import {
 } from "@/lib/fechas";
 import { Aviso } from "@/components/Aviso";
 import { GrillaDia, GrillaSemana, Referencias } from "@/components/Grillas";
+import { ProveedorCreacion } from "@/components/CrearEnGrilla";
 import { SelectQueEnvia } from "@/components/EnvioAutomatico";
 import { botonSecundario, botonChico, campo, etiqueta, tarjeta } from "@/components/ui";
 
@@ -46,6 +49,20 @@ export default async function Agenda({ searchParams }: { searchParams: Promise<P
   const hoyStr = hoy();
   const fecha = esFecha(p.fecha) ? p.fecha : hoyStr;
 
+  // Quien ingresó puede asignar arrastrando sobre las grillas.
+  const admin = vista !== "lista" && (await isAdmin());
+  const [areasActivas, materias] = admin
+    ? await Promise.all([listarAreas(true), listarMaterias(true)])
+    : [[], []];
+
+  const contenido = (
+    <>
+      {vista === "dia" && <VistaDia fecha={fecha} hoyStr={hoyStr} />}
+      {vista === "semana" && <VistaSemana fecha={fecha} hoyStr={hoyStr} aulaParam={p.aula} />}
+      {vista === "lista" && <VistaLista p={p} hoyStr={hoyStr} />}
+    </>
+  );
+
   const pestanas: [Vista, string][] = [
     ["dia", "Día"],
     ["semana", "Semana por aula"],
@@ -59,7 +76,8 @@ export default async function Agenda({ searchParams }: { searchParams: Promise<P
         <div>
           <h1 className="text-xl font-semibold">Agenda</h1>
           <p className="mt-1 text-sm text-zinc-500 dark:text-zinc-400">
-            Qué se dicta, dónde y cuándo. Tocá un bloque para ver el detalle.
+            Qué se dicta, dónde y cuándo. Tocá un bloque para ver el detalle
+            {admin && "; arrastrá sobre un espacio libre para asignarlo"}.
           </p>
         </div>
         <div className="inline-flex rounded-lg bg-zinc-100 p-1 dark:bg-zinc-800">
@@ -80,9 +98,17 @@ export default async function Agenda({ searchParams }: { searchParams: Promise<P
         </div>
       </div>
 
-      {vista === "dia" && <VistaDia fecha={fecha} hoyStr={hoyStr} />}
-      {vista === "semana" && <VistaSemana fecha={fecha} hoyStr={hoyStr} aulaParam={p.aula} />}
-      {vista === "lista" && <VistaLista p={p} hoyStr={hoyStr} />}
+      {admin ? (
+        <ProveedorCreacion
+          areas={areasActivas.map(({ id, nombre, tipo }) => ({ id, nombre, tipo }))}
+          materias={materias.map(({ id, area_id, nombre, anio }) => ({ id, area_id, nombre, anio }))}
+          hoy={hoyStr}
+        >
+          {contenido}
+        </ProveedorCreacion>
+      ) : (
+        contenido
+      )}
     </div>
   );
 }
@@ -106,7 +132,7 @@ async function VistaDia({ fecha, hoyStr }: { fecha: string; hoyStr: string }) {
   const conUso = new Set(usos.map((u) => u.aula_id));
   const filas = [
     ...aulas,
-    ...[...new Map(usos.filter((u) => !aulas.some((a) => a.id === u.aula_id)).map((u) => [u.aula_id, { id: u.aula_id, nombre: u.aula }])).values()],
+    ...[...new Map(usos.filter((u) => !aulas.some((a) => a.id === u.aula_id)).map((u) => [u.aula_id, { id: u.aula_id, nombre: u.aula, inactiva: true }])).values()],
   ];
 
   return (
@@ -142,7 +168,7 @@ async function VistaDia({ fecha, hoyStr }: { fecha: string; hoyStr: string }) {
         <p className="text-sm text-zinc-500">Los domingos no hay actividad.</p>
       ) : (
         <>
-          <GrillaDia aulas={filas} usos={usos} ahora={fecha === hoyStr ? ahora() : undefined} />
+          <GrillaDia fecha={fecha} feriado={feriado} aulas={filas} usos={usos} ahora={fecha === hoyStr ? ahora() : undefined} />
           <Referencias />
           <ListaDelDia usos={usos} totalAulas={aulas.length} aulasUsadas={conUso.size} />
         </>
@@ -258,7 +284,7 @@ async function VistaSemana({ fecha, hoyStr, aulaParam }: { fecha: string; hoyStr
         {aula.capacidad > 0 && ` · ${aula.capacidad} personas`}
         {aula.equipamiento && ` · ${aula.equipamiento}`}
       </p>
-      <GrillaSemana fechas={fechas} usos={usos} feriados={feriados} hoy={hoyStr} />
+      <GrillaSemana aula={aula} fechas={fechas} usos={usos} feriados={feriados} hoy={hoyStr} />
       <Referencias />
     </div>
   );
