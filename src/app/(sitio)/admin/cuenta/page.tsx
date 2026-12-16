@@ -8,6 +8,7 @@ import { ROLES, puedeTodasLasAreas } from "@/lib/permisos";
 import { Aviso } from "@/components/Aviso";
 import { botonPrimario, etiqueta, tarjeta } from "@/components/ui";
 import { CampoClave } from "@/components/CampoClave";
+import { Contacto } from "@/components/Contacto";
 
 export const metadata: Metadata = { title: "Mi cuenta" };
 export const dynamic = "force-dynamic";
@@ -50,7 +51,7 @@ export default async function MiCuenta({ searchParams }: { searchParams: Promise
           )}
         </dl>
         <p className="text-xs text-zinc-500 dark:text-zinc-400">
-          Para cambiar tu nombre, tu correo o lo que tenés a cargo, pedíselo al decanato o a tecnología.
+          Para cambiar tu nombre, tu correo o lo que tenés a cargo, escribile a <Contacto />.
         </p>
       </section>
 

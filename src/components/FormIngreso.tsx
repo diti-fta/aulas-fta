@@ -5,6 +5,7 @@ import { KeyRound } from "lucide-react";
 import { ingresar, type ResultadoIngreso } from "@/app/acciones";
 import { botonPrimario, campo, etiqueta } from "@/components/ui";
 import { CampoClave } from "@/components/CampoClave";
+import { Contacto } from "@/components/Contacto";
 
 /**
  * `primerIngreso`: todavía no existe ninguna cuenta. La contraseña compartida
@@ -53,7 +54,7 @@ export function FormIngreso({ siguiente, primerIngreso = false }: { siguiente: s
         {enviando ? "Verificando…" : "Ingresar"}
       </button>
       <p className="text-xs text-zinc-500 dark:text-zinc-400">
-        Si no tenés cuenta o te olvidaste la contraseña, pedíselo al decanato o a tecnología.
+        Si no tenés cuenta o te olvidaste la contraseña, escribile a <Contacto />.
       </p>
     </form>
   );

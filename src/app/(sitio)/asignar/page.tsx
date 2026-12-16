@@ -7,6 +7,7 @@ import { EnlaceClases } from "@/components/EnlaceClases";
 import { FormAsignar, type ValoresIniciales } from "@/components/FormAsignar";
 import { FormIngreso } from "@/components/FormIngreso";
 import { tarjeta } from "@/components/ui";
+import { Contacto } from "@/components/Contacto";
 
 export const metadata: Metadata = { title: "Asignar aula" };
 export const dynamic = "force-dynamic";
@@ -53,8 +54,8 @@ export default async function Asignar({ searchParams }: { searchParams: Promise<
       <div className={`${tarjeta} mx-auto max-w-md p-6 text-sm`}>
         <h1 className="font-semibold">Asignar un aula</h1>
         <p className="mt-2 text-zinc-600 dark:text-zinc-300">
-          Tu cuenta todavía no tiene ninguna carrera ni área a cargo, así que no puede cargar clases. Pedile al decanato
-          o a tecnología que te la asignen.
+          Tu cuenta todavía no tiene ninguna carrera ni área a cargo, así que no puede cargar clases. Para que te la
+          asignen, escribile a <Contacto />.
         </p>
       </div>
     );

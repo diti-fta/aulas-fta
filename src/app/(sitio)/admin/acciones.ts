@@ -26,6 +26,7 @@ import {
 import { registrar } from "@/lib/registro";
 import { diaSemana, esFecha, fechaLarga, sumarDias } from "@/lib/fechas";
 import { Aviso, conAviso, entero, mensajeDeError, rutaSegura, texto } from "@/lib/formularios";
+import { CONTACTO_CORREO, CONTACTO_NOMBRE } from "@/lib/contacto";
 
 async function ejecutar(
   fd: FormData,
@@ -48,7 +49,7 @@ async function ejecutar(
 
 const activo = (fd: FormData) => fd.get("activa") === "on";
 
-const SIN_PERMISO_AULAS = "Las aulas y los feriados los administran el decanato y la secretaría académica.";
+const SIN_PERMISO_AULAS = `Tu cuenta no puede cambiar aulas ni feriados. Si hace falta un cambio, escribile a ${CONTACTO_NOMBRE} (${CONTACTO_CORREO}).`;
 const SIN_PERMISO_CUENTAS = "Las cuentas y la lista de carreras y áreas solo las maneja la administración total.";
 
 /** «nombre: A → B» por cada dato que cambió. */
