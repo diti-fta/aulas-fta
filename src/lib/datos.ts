@@ -69,6 +69,10 @@ export type Ocurrencia = {
   comision: string | null;
   docente: string | null;
   observaciones: string | null;
+  /** Si la ven los estudiantes (consulta de clases y pantalla del hall). */
+  publica: boolean;
+  /** Reserva interna vista sin sesión: los datos ya vienen borrados. */
+  oculta?: true;
 };
 
 export type Asignacion = {
@@ -85,6 +89,7 @@ export type Asignacion = {
   comision: string | null;
   docente: string | null;
   observaciones: string | null;
+  publica: boolean;
   aula_id: number;
   aula: string;
   dia_semana: number | null;
@@ -164,6 +169,9 @@ export async function feriadosEntre(desde: string, hasta: string): Promise<Map<s
 
 /* ---------- usos de aulas ---------- */
 
+/** Si la reserva es para estudiantes: lo que se marcó o, si nada, lo que corresponde al área. */
+const PUBLICA = `COALESCE(a.publica, ar.tipo = 'carrera')`;
+
 const COLUMNAS_OCURRENCIA = `
   o.id, o.asignacion_id,
   to_char(o.fecha, 'YYYY-MM-DD') AS fecha,
@@ -173,7 +181,8 @@ const COLUMNAS_OCURRENCIA = `
   o.aula_id, au.nombre AS aula,
   a.aula_id AS aula_habitual_id, auh.nombre AS aula_habitual,
   a.tipo, a.area_id, ar.nombre AS area, ar.tipo AS area_tipo, ar.responsable,
-  m.nombre AS materia, m.anio, a.actividad, a.comision, a.docente, a.observaciones
+  m.nombre AS materia, m.anio, a.actividad, a.comision, a.docente, a.observaciones,
+  ${PUBLICA} AS publica
 `;
 
 const ORIGEN_OCURRENCIA = `
@@ -242,7 +251,7 @@ const COLUMNAS_ASIGNACION = `
   a.id, a.tipo, a.area_id, ar.nombre AS area, ar.tipo AS area_tipo,
   ar.responsable, ar.email,
   a.materia_id, m.nombre AS materia, a.actividad, a.comision, a.docente,
-  a.observaciones, a.aula_id, au.nombre AS aula, a.dia_semana,
+  a.observaciones, ${PUBLICA} AS publica, a.aula_id, au.nombre AS aula, a.dia_semana,
   to_char(a.fecha_inicio, 'YYYY-MM-DD') AS fecha_inicio,
   to_char(a.fecha_fin, 'YYYY-MM-DD') AS fecha_fin,
   to_char(a.hora_inicio, 'HH24:MI') AS hora_inicio,
@@ -276,6 +285,8 @@ export async function listarAsignaciones(filtros: {
   aulaId?: number | null;
   texto?: string | null;
   vigentes?: boolean;
+  /** Sin las reservas internas: para quien mira sin sesión. */
+  soloPublicas?: boolean;
 }): Promise<Asignacion[]> {
   await ensureSchema();
   const texto = filtros.texto?.trim() ? `%${filtros.texto.trim()}%` : null;
@@ -288,8 +299,51 @@ export async function listarAsignaciones(filtros: {
         AND ($4::text IS NULL OR m.nombre ILIKE $4 OR a.actividad ILIKE $4
              OR a.comision ILIKE $4 OR a.docente ILIKE $4)
         AND ($5::boolean = FALSE OR a.fecha_fin >= $1::date)
+        AND ($6::boolean = FALSE OR ${PUBLICA})
       ORDER BY ar.nombre, COALESCE(m.nombre, a.actividad), a.dia_semana NULLS FIRST,
                a.hora_inicio`,
-    [filtros.hoy, filtros.areaId ?? null, filtros.aulaId ?? null, texto, filtros.vigentes ?? false]
+    [
+      filtros.hoy,
+      filtros.areaId ?? null,
+      filtros.aulaId ?? null,
+      texto,
+      filtros.vigentes ?? false,
+      filtros.soloPublicas ?? false,
+    ]
   )) as Asignacion[];
+}
+
+/* ---------- lo que ve quien no ingresó ---------- */
+
+/**
+ * Una reserva interna vista desde afuera: que el aula está ocupada y en qué
+ * horario, sin decir qué es ni de quién. Se borra en el servidor, así que el
+ * detalle no llega nunca al navegador.
+ */
+function sinDetalle(u: Ocurrencia): Ocurrencia {
+  return {
+    ...u,
+    area_id: 0,
+    area: "Uso institucional",
+    area_tipo: "secretaria",
+    responsable: null,
+    materia: null,
+    anio: null,
+    actividad: "Reservado",
+    comision: null,
+    docente: null,
+    observaciones: null,
+    motivo: null,
+    oculta: true,
+  };
+}
+
+/**
+ * Los usos tal como los puede ver quien mira. Con sesión, todo. Sin sesión,
+ * las reservas internas activas quedan como «Reservado» (para que nadie crea
+ * que el aula está libre) y las suspendidas no se muestran.
+ */
+export function segunQuienMira(usos: Ocurrencia[], conSesion: boolean): Ocurrencia[] {
+  if (conSesion) return usos;
+  return usos.filter((u) => u.publica || u.estado === "activa").map((u) => (u.publica ? u : sinDetalle(u)));
 }

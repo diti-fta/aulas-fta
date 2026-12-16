@@ -10,6 +10,7 @@ import {
   listarAulas,
   listarMaterias,
   ocurrenciasEntre,
+  segunQuienMira,
   titulo,
   type Ocurrencia,
 } from "@/lib/datos";
@@ -51,8 +52,10 @@ export default async function Agenda({ searchParams }: { searchParams: Promise<P
   const fecha = esFecha(p.fecha) ? p.fecha : hoyStr;
 
   // Quien ingresó y tiene alguna carrera o área a cargo puede asignar
-  // arrastrando sobre las grillas, solo para lo suyo.
-  const usuario = vista !== "lista" ? await usuarioActual() : null;
+  // arrastrando sobre las grillas, solo para lo suyo. Sin sesión, las
+  // reservas internas se ven solo como «Reservado».
+  const usuario = await usuarioActual();
+  const conSesion = usuario !== null;
   const admin = puedeCargarClases(usuario);
   const [todasLasAreas, todasLasMaterias] = admin
     ? await Promise.all([listarAreas(true), listarMaterias(true)])
@@ -62,9 +65,9 @@ export default async function Agenda({ searchParams }: { searchParams: Promise<P
 
   const contenido = (
     <>
-      {vista === "dia" && <VistaDia fecha={fecha} hoyStr={hoyStr} />}
-      {vista === "semana" && <VistaSemana fecha={fecha} hoyStr={hoyStr} aulaParam={p.aula} />}
-      {vista === "lista" && <VistaLista p={p} hoyStr={hoyStr} />}
+      {vista === "dia" && <VistaDia fecha={fecha} hoyStr={hoyStr} conSesion={conSesion} />}
+      {vista === "semana" && <VistaSemana fecha={fecha} hoyStr={hoyStr} aulaParam={p.aula} conSesion={conSesion} />}
+      {vista === "lista" && <VistaLista p={p} hoyStr={hoyStr} conSesion={conSesion} />}
     </>
   );
 
@@ -126,12 +129,13 @@ function diaHabil(fecha: string, paso: 1 | -1): string {
   return diaSemana(f) === 7 ? sumarDias(f, paso) : f;
 }
 
-async function VistaDia({ fecha, hoyStr }: { fecha: string; hoyStr: string }) {
-  const [aulas, usos, feriados] = await Promise.all([
+async function VistaDia({ fecha, hoyStr, conSesion }: { fecha: string; hoyStr: string; conSesion: boolean }) {
+  const [aulas, todos, feriados] = await Promise.all([
     listarAulas(true),
     ocurrenciasEntre({ desde: fecha, hasta: fecha }),
     feriadosEntre(fecha, fecha),
   ]);
+  const usos = segunQuienMira(todos, conSesion);
   const feriado = feriados.get(fecha);
   // También aparecen las aulas desactivadas si ese día tienen algo cargado.
   const conUso = new Set(usos.map((u) => u.aula_id));
@@ -198,10 +202,7 @@ function ListaDelDia({ usos, totalAulas, aulasUsadas }: { usos: Ocurrencia[]; to
       <ul className="divide-y divide-zinc-100 dark:divide-zinc-800">
         {ordenados.map((u) => (
           <li key={u.id}>
-            <Link
-              href={`/asignaciones/${u.asignacion_id}#o-${u.id}`}
-              className="grid gap-1 px-4 py-2.5 text-sm transition hover:bg-zinc-50 sm:grid-cols-[7rem_1fr_14rem] dark:hover:bg-zinc-800/50"
-            >
+            <FilaDelDia uso={u}>
               <span className="tabular-nums text-zinc-500 dark:text-zinc-400">
                 {u.hora_inicio}–{u.hora_fin}
               </span>
@@ -226,7 +227,7 @@ function ListaDelDia({ usos, totalAulas, aulasUsadas }: { usos: Ocurrencia[]; to
                   </span>
                 )}
               </span>
-            </Link>
+            </FilaDelDia>
           </li>
         ))}
       </ul>
@@ -234,9 +235,33 @@ function ListaDelDia({ usos, totalAulas, aulasUsadas }: { usos: Ocurrencia[]; to
   );
 }
 
+/** Una fila del detalle del día: enlaza a la asignación, salvo una reserva interna vista sin sesión. */
+function FilaDelDia({ uso, children }: { uso: Ocurrencia; children: React.ReactNode }) {
+  const clases = "grid gap-1 px-4 py-2.5 text-sm sm:grid-cols-[7rem_1fr_14rem]";
+  if (uso.oculta) return <div className={clases}>{children}</div>;
+  return (
+    <Link
+      href={`/asignaciones/${uso.asignacion_id}#o-${uso.id}`}
+      className={`${clases} transition hover:bg-zinc-50 dark:hover:bg-zinc-800/50`}
+    >
+      {children}
+    </Link>
+  );
+}
+
 /* ---------------------------------------------------------------- Semana */
 
-async function VistaSemana({ fecha, hoyStr, aulaParam }: { fecha: string; hoyStr: string; aulaParam?: string }) {
+async function VistaSemana({
+  fecha,
+  hoyStr,
+  aulaParam,
+  conSesion,
+}: {
+  fecha: string;
+  hoyStr: string;
+  aulaParam?: string;
+  conSesion: boolean;
+}) {
   const aulas = await listarAulas(true);
   if (aulas.length === 0) return <p className="text-sm text-zinc-500">No hay aulas cargadas.</p>;
   const aula = aulas.find((a) => String(a.id) === aulaParam) ?? aulas[0];
@@ -244,10 +269,11 @@ async function VistaSemana({ fecha, hoyStr, aulaParam }: { fecha: string; hoyStr
   const sabado = sumarDias(lunes, 5);
   const fechas = Array.from({ length: 6 }, (_, i) => sumarDias(lunes, i));
 
-  const [usos, feriados] = await Promise.all([
+  const [todos, feriados] = await Promise.all([
     ocurrenciasEntre({ desde: lunes, hasta: sabado, aulaId: aula.id }),
     feriadosEntre(lunes, sabado),
   ]);
+  const usos = segunQuienMira(todos, conSesion);
 
   const aulaId = String(aula.id);
   return (
@@ -297,14 +323,15 @@ async function VistaSemana({ fecha, hoyStr, aulaParam }: { fecha: string; hoyStr
 
 /* ---------------------------------------------------------------- Lista */
 
-async function VistaLista({ p, hoyStr }: { p: Params; hoyStr: string }) {
+async function VistaLista({ p, hoyStr, conSesion }: { p: Params; hoyStr: string; conSesion: boolean }) {
   const areaId = p.area && /^\d+$/.test(p.area) ? Number(p.area) : null;
   const aulaId = p.aula && /^\d+$/.test(p.aula) ? Number(p.aula) : null;
   const todas = p.todas === "1";
   const [areas, aulas, asignaciones] = await Promise.all([
     listarAreas(),
     listarAulas(),
-    listarAsignaciones({ hoy: hoyStr, areaId, aulaId, texto: p.q ?? null, vigentes: !todas }),
+    // Sin sesión, la lista no muestra las reservas internas.
+    listarAsignaciones({ hoy: hoyStr, areaId, aulaId, texto: p.q ?? null, vigentes: !todas, soloPublicas: !conSesion }),
   ]);
 
   return (

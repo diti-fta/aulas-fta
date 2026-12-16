@@ -31,20 +31,34 @@ function descripcion(u: Ocurrencia): string {
 }
 
 function Bloque({ uso, className, style }: { uso: Ocurrencia; className: string; style: React.CSSProperties }) {
-  return (
-    <Link
-      href={`/asignaciones/${uso.asignacion_id}#o-${uso.id}`}
-      title={descripcion(uso)}
-      style={style}
-      className={`absolute overflow-hidden rounded-md border-l-4 px-1.5 py-0.5 text-[11px] leading-tight shadow-sm transition hover:z-10 hover:shadow-md ${colorDeUso(uso)} ${
-        uso.modificada && uso.estado === "activa" ? "ring-2 ring-amber-400" : ""
-      } ${className}`}
-    >
+  const clases = `absolute overflow-hidden rounded-md border-l-4 px-1.5 py-0.5 text-[11px] leading-tight shadow-sm ${colorDeUso(uso)} ${
+    uso.modificada && uso.estado === "activa" && !uso.oculta ? "ring-2 ring-amber-400" : ""
+  } ${className}`;
+  const contenido = (
+    <>
       <span className="block truncate font-semibold">{titulo(uso)}</span>
       <span className="block truncate opacity-80">
         {uso.hora_inicio}–{uso.hora_fin}
         {uso.comision ? ` · ${uso.comision}` : ""}
       </span>
+    </>
+  );
+  // Reserva interna vista sin sesión: solo ocupa el lugar, no lleva al detalle.
+  if (uso.oculta) {
+    return (
+      <div title={`Reservado: ${uso.aula}, ${uso.hora_inicio} a ${uso.hora_fin}`} style={style} className={clases}>
+        {contenido}
+      </div>
+    );
+  }
+  return (
+    <Link
+      href={`/asignaciones/${uso.asignacion_id}#o-${uso.id}`}
+      title={descripcion(uso)}
+      style={style}
+      className={`${clases} transition hover:z-10 hover:shadow-md`}
+    >
+      {contenido}
     </Link>
   );
 }

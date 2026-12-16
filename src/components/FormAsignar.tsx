@@ -6,6 +6,7 @@ import { AlertTriangle, CalendarRange, CheckCircle2, CalendarDays, Search } from
 import { crearAsignacion, type ResultadoAsignar } from "@/app/acciones";
 import { DIAS_CORTOS, DIAS, fechasDelDia, esFecha } from "@/lib/fechas";
 import { botonPrimario, campo, etiqueta, tarjeta } from "@/components/ui";
+import { CasillaPublica } from "@/components/CasillaPublica";
 
 type AreaOpcion = { id: number; nombre: string; tipo: "carrera" | "secretaria" };
 type MateriaOpcion = { id: number; area_id: number; nombre: string; anio: number | null };
@@ -47,6 +48,8 @@ export function FormAsignar({
   const [comision, setComision] = useState("");
   const [docente, setDocente] = useState("");
   const [observaciones, setObservaciones] = useState("");
+  // null = lo que corresponde al área: visible si es una carrera.
+  const [publicaElegida, setPublicaElegida] = useState<boolean | null>(null);
   const [aulaId, setAulaId] = useState(inicial.aula ?? "");
   const [fecha, setFecha] = useState(inicial.fecha ?? hoy);
   const [desde, setDesde] = useState(inicial.desde ?? "");
@@ -153,6 +156,7 @@ export function FormAsignar({
               onChange={(e) => {
                 setAreaId(e.target.value);
                 setMateriaId("");
+                setPublicaElegida(null);
               }}
               className={campo}
             >
@@ -259,6 +263,11 @@ export function FormAsignar({
               className={campo}
             />
           </div>
+
+          <CasillaPublica
+            marcada={publicaElegida ?? area?.tipo !== "secretaria"}
+            alCambiar={setPublicaElegida}
+          />
         </section>
 
         {/* ------------------------------------------------ Dónde y cuándo */}

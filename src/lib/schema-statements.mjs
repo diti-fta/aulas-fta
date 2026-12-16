@@ -8,7 +8,7 @@
  * Al cambiar estas sentencias hay que subir SCHEMA_VERSION: si no, la
  * migración no llega a las bases que ya existen.
  */
-export const SCHEMA_VERSION = 2;
+export const SCHEMA_VERSION = 3;
 
 export const SCHEMA_STATEMENTS = [
   // Necesaria para que la base misma impida dos usos del mismo aula que se
@@ -170,6 +170,15 @@ export const SCHEMA_STATEMENTS = [
 
   `CREATE INDEX IF NOT EXISTS registro_objeto_idx ON registro (objeto, objeto_id)`,
   `CREATE INDEX IF NOT EXISTS registro_momento_idx ON registro (momento DESC)`,
+
+  /* ---------- lo que ven los estudiantes (versión 3) ---------- */
+
+  // Si una reserva aparece en la consulta de estudiantes y en la pantalla del
+  // hall. NULL quiere decir «lo que corresponda al área»: visible si es de una
+  // carrera, interna si es de una secretaría o un área. Así lo ya cargado, y
+  // lo que se cargue a mano por SQL, toma el valor sin tener que tocarlo.
+  // Quien no ingresó ve una reserva interna solo como «Reservado».
+  `ALTER TABLE asignaciones ADD COLUMN IF NOT EXISTS publica BOOLEAN`,
 
   /* ---------- datos iniciales (solo si la tabla está vacía) ---------- */
 

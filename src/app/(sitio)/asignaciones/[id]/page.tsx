@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { ArrowLeft, Ban, MoveRight, Pencil, RotateCcw, Trash2 } from "lucide-react";
+import { ArrowLeft, Ban, EyeOff, Lock, MoveRight, Pencil, RotateCcw, Trash2 } from "lucide-react";
 import { usuarioActual } from "@/lib/auth";
 import { areasPermitidas, puedeArea } from "@/lib/permisos";
 import { historialDe, momentoLegible } from "@/lib/registro";
@@ -32,6 +32,7 @@ import {
   puntoDeArea,
   tarjeta,
 } from "@/components/ui";
+import { CasillaPublica } from "@/components/CasillaPublica";
 
 export const metadata: Metadata = { title: "Asignación" };
 export const dynamic = "force-dynamic";
@@ -51,7 +52,10 @@ export default async function DetalleAsignacion({
   const a = await asignacionPorId(Number(id), hoyStr);
   if (!a) notFound();
 
-  const [usuario, fechas] = await Promise.all([usuarioActual(), ocurrenciasDeAsignacion(a.id)]);
+  const usuario = await usuarioActual();
+  // Una reserva interna no se muestra a quien no ingresó: ni qué es ni de quién.
+  if (!usuario && !a.publica) return <ReservaInterna id={a.id} />;
+  const fechas = await ocurrenciasDeAsignacion(a.id);
   // Edita solo quien tiene a cargo la carrera o el área de esta clase. El
   // resto de las cuentas la ve, con su historial, pero sin poder tocarla.
   const admin = puedeArea(usuario, a.area_id);
@@ -85,6 +89,12 @@ export default async function DetalleAsignacion({
               {a.area}
             </p>
             <h1 className="mt-1 text-xl font-semibold">{titulo(a)}</h1>
+            {!a.publica && (
+              <p className="mt-1.5 inline-flex items-center gap-1.5 rounded-full bg-zinc-100 px-2.5 py-0.5 text-xs font-medium text-zinc-600 dark:bg-zinc-800 dark:text-zinc-300">
+                <EyeOff className="h-3.5 w-3.5" />
+                Interna: no la ven los estudiantes
+              </p>
+            )}
             <p className="mt-1 text-sm text-zinc-600 dark:text-zinc-300">
               {a.tipo === "especifica"
                 ? `${capitalizar(fechaLarga(a.fecha_inicio, true))}, de ${a.hora_inicio} a ${a.hora_fin}`
@@ -166,6 +176,9 @@ export default async function DetalleAsignacion({
                 <div>
                   <label className={etiqueta} htmlFor="e-obs">Observaciones</label>
                   <input id="e-obs" name="observaciones" defaultValue={a.observaciones ?? ""} className={campo} />
+                </div>
+                <div className="sm:col-span-2 lg:col-span-3">
+                  <CasillaPublica inicial={a.publica} />
                 </div>
                 <div>
                   <label className={etiqueta} htmlFor="e-aula">Aula</label>
@@ -351,6 +364,29 @@ export default async function DetalleAsignacion({
           )}
         </section>
       )}
+    </div>
+  );
+}
+
+function ReservaInterna({ id }: { id: number }) {
+  return (
+    <div className="space-y-6">
+      <Link href="/agenda" className="inline-flex items-center gap-1.5 text-sm text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100">
+        <ArrowLeft className="h-4 w-4" />
+        Agenda
+      </Link>
+      <section className={`${tarjeta} flex items-start gap-3 p-5`}>
+        <Lock className="mt-0.5 h-5 w-5 shrink-0 text-zinc-400" />
+        <div>
+          <h1 className="font-semibold">Reserva de uso institucional</h1>
+          <p className="mt-1 text-sm text-zinc-600 dark:text-zinc-300">
+            El detalle lo ven solo las cuentas de la facultad.{" "}
+            <Link href={`/ingresar?siguiente=${encodeURIComponent(`/asignaciones/${id}`)}`} className="font-medium text-emerald-700 hover:underline dark:text-emerald-400">
+              Ingresar
+            </Link>
+          </p>
+        </div>
+      </section>
     </div>
   );
 }

@@ -37,6 +37,7 @@ import {
   minutos,
 } from "@/lib/fechas";
 import { botonPrimario, botonSecundario, campo, etiqueta } from "@/components/ui";
+import { CasillaPublica } from "@/components/CasillaPublica";
 
 type AreaOpcion = { id: number; nombre: string; tipo: "carrera" | "secretaria" };
 type MateriaOpcion = { id: number; area_id: number; nombre: string; anio: number | null };
@@ -319,6 +320,8 @@ function DialogoNueva({
   // Con una sola carrera o área a cargo, ya viene elegida.
   const [areaId, setAreaId] = useState(areas.length === 1 ? String(areas[0].id) : "");
   const [materiaId, setMateriaId] = useState("");
+  // null = lo que corresponde al área: visible si es una carrera.
+  const [publicaElegida, setPublicaElegida] = useState<boolean | null>(null);
 
   useEffect(() => {
     dialogo.current?.showModal();
@@ -452,6 +455,7 @@ function DialogoNueva({
             onChange={(e) => {
               setAreaId(e.target.value);
               setMateriaId("");
+              setPublicaElegida(null);
             }}
             className={campo}
           >
@@ -522,6 +526,8 @@ function DialogoNueva({
             <input id="n-docente" name="docente" className={campo} />
           </div>
         </div>
+
+        <CasillaPublica marcada={publicaElegida ?? area?.tipo !== "secretaria"} alCambiar={setPublicaElegida} />
 
         {resultado && !resultado.ok && (
           <div role="alert" className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-950 dark:border-red-900 dark:bg-red-950/50 dark:text-red-50">

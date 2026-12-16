@@ -112,6 +112,8 @@ export default async function Clases({ searchParams }: { searchParams: Promise<P
 
   const buscado = normalizar(texto);
   const visibles = usos.filter((u) => {
+    // Las reservas internas no son para estudiantes, mire quien mire.
+    if (!u.publica) return false;
     if (carrera && u.area_id !== carrera.id) return false;
     if (anio) {
       // Lo que no dice el año se muestra igual: mejor de más que perderse una clase.

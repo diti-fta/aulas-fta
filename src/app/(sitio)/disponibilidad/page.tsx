@@ -3,7 +3,7 @@ import Link from "next/link";
 import { CheckCircle2, DoorClosed, DoorOpen, Info, Search, Users } from "lucide-react";
 import { usuarioActual } from "@/lib/auth";
 import { puedeCargarClases } from "@/lib/permisos";
-import { feriadosEntre, listarAulas, ocupacionEn, titulo, type Ocurrencia } from "@/lib/datos";
+import { feriadosEntre, listarAulas, ocupacionEn, segunQuienMira, titulo, type Ocurrencia } from "@/lib/datos";
 import {
   DIAS,
   DIAS_PLURAL,
@@ -197,11 +197,13 @@ async function Resultados(props: {
   }
 
   // «Asignar acá» solo para quien puede cargar clases (en cualquier aula libre).
-  const [admin, aulas, ocupacion] = await Promise.all([
-    usuarioActual().then(puedeCargarClases),
+  const [usuario, aulas, ocupacionCompleta] = await Promise.all([
+    usuarioActual(),
     listarAulas(true),
     ocupacionEn(fechas, hi, hf),
   ]);
+  const admin = puedeCargarClases(usuario);
+  const ocupacion = segunQuienMira(ocupacionCompleta, usuario !== null);
 
   const candidatas = capacidad > 0 ? aulas.filter((a) => a.capacidad >= capacidad) : aulas;
   if (capacidad > 0 && candidatas.length < aulas.length) {
@@ -297,10 +299,14 @@ async function Resultados(props: {
                       const u = grupo[0];
                       return (
                         <li key={u.asignacion_id}>
-                          <Link href={`/asignaciones/${u.asignacion_id}`} className="hover:underline">
+                          {u.oculta ? (
                             <span className="font-medium">{titulo(u)}</span>
-                            {u.comision && ` · com. ${u.comision}`}
-                          </Link>
+                          ) : (
+                            <Link href={`/asignaciones/${u.asignacion_id}`} className="hover:underline">
+                              <span className="font-medium">{titulo(u)}</span>
+                              {u.comision && ` · com. ${u.comision}`}
+                            </Link>
+                          )}
                           <span className="text-zinc-500 dark:text-zinc-400">
                             {" "}
                             — {u.area}, {u.hora_inicio} a {u.hora_fin}

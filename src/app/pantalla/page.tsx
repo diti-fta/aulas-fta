@@ -70,9 +70,10 @@ const datosDelDia = unstable_cache(
       ocurrenciasEntre({ desde: fecha, hasta: fecha }),
       feriadosEntre(fecha, fecha),
     ]);
-    return { usos, feriado: feriados.get(fecha) ?? null };
+    // Las reservas internas no se muestran en el hall.
+    return { usos: usos.filter((u) => u.publica), feriado: feriados.get(fecha) ?? null };
   },
-  ["pantalla-dia"],
+  ["pantalla-dia-v2"],
   { tags: [ETIQUETA_DATOS], revalidate: 60 * 60 }
 );
 

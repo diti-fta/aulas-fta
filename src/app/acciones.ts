@@ -76,8 +76,9 @@ async function leerDescripcion(fd: FormData, u: Usuario) {
   const actividad = texto(fd, "actividad");
 
   if (!areaId) throw new Aviso("Elegí la carrera o el área.");
-  const [area] = (await sql`SELECT nombre, activa FROM areas WHERE id = ${areaId}`) as {
+  const [area] = (await sql`SELECT nombre, tipo, activa FROM areas WHERE id = ${areaId}`) as {
     nombre: string;
+    tipo: "carrera" | "secretaria";
     activa: boolean;
   }[];
   if (!area) throw new Aviso("Esa carrera o área no existe.");
@@ -102,12 +103,16 @@ async function leerDescripcion(fd: FormData, u: Usuario) {
   return {
     areaId,
     area: area.nombre,
+    areaTipo: area.tipo,
     materiaId,
     materia,
     actividad,
     comision: texto(fd, "comision"),
     docente: texto(fd, "docente"),
     observaciones: texto(fd, "observaciones"),
+    // Los formularios mandan «publica_enviada» junto a la casilla, porque una
+    // casilla sin marcar no viaja. Sin esa marca queda NULL: lo del área.
+    publica: fd.has("publica_enviada") ? fd.get("publica") === "1" : null,
   };
 }
 
@@ -216,9 +221,9 @@ export async function crearAsignacion(
       text: `WITH nueva AS (
                INSERT INTO asignaciones
                  (tipo, area_id, materia_id, actividad, comision, docente, observaciones,
-                  aula_id, dia_semana, fecha_inicio, fecha_fin, hora_inicio, hora_fin)
+                  aula_id, dia_semana, fecha_inicio, fecha_fin, hora_inicio, hora_fin, publica)
                VALUES ($1, $2::int, $3::int, $4, $5, $6, $7, $8::int, $9::int,
-                       $10::date, $11::date, $12::time, $13::time)
+                       $10::date, $11::date, $12::time, $13::time, $15::boolean)
                RETURNING id
              )
              INSERT INTO ocurrencias (asignacion_id, fecha, aula_id, hora_inicio, hora_fin)
@@ -228,6 +233,7 @@ export async function crearAsignacion(
       params: [
         tipo, d.areaId, d.materiaId, d.actividad, d.comision, d.docente, d.observaciones,
         aula.id, p.dia, p.desde, p.hasta, horario.inicio, horario.fin, JSON.stringify(p.fechas),
+        d.publica,
       ],
     }));
 
@@ -256,7 +262,7 @@ export async function crearAsignacion(
         objeto: "asignacion",
         objetoId: c.id,
         areaId: d.areaId,
-        detalle: `Creó ${nombreParaRegistro(d)} de ${d.area}: ${c.etiqueta.toLowerCase()}, en ${aula.nombre}.`,
+        detalle: `Creó ${nombreParaRegistro(d)} de ${d.area}: ${c.etiqueta.toLowerCase()}, en ${aula.nombre}${(d.publica ?? d.areaTipo === "carrera") ? "" : " (interna: no la ven los estudiantes)"}.`,
       });
     }
 
@@ -450,6 +456,7 @@ type FilaAsignacion = {
   comision: string | null;
   docente: string | null;
   observaciones: string | null;
+  publica: boolean;
   aula_id: number;
   aula: string;
   hora_inicio: string;
@@ -462,6 +469,7 @@ async function leerAsignacion(id: number | null, u: Usuario): Promise<FilaAsigna
   const [fila] = (await sql`
     SELECT a.id, a.area_id, ar.nombre AS area, a.materia_id, m.nombre AS materia,
            a.actividad, a.comision, a.docente, a.observaciones, a.aula_id, au.nombre AS aula,
+           COALESCE(a.publica, ar.tipo = 'carrera') AS publica,
            to_char(a.hora_inicio, 'HH24:MI') AS hora_inicio,
            to_char(a.hora_fin, 'HH24:MI') AS hora_fin,
            (SELECT COUNT(*)::int FROM ocurrencias o WHERE o.asignacion_id = a.id) AS total
@@ -504,11 +512,12 @@ export async function editarAsignacion(fd: FormData): Promise<void> {
         text: `UPDATE asignaciones
                   SET area_id = $2::int, materia_id = $3::int, actividad = $4, comision = $5,
                       docente = $6, observaciones = $7, aula_id = $8::int,
-                      hora_inicio = $9::time, hora_fin = $10::time, updated_at = NOW()
+                      hora_inicio = $9::time, hora_fin = $10::time,
+                      publica = COALESCE($11::boolean, publica), updated_at = NOW()
                 WHERE id = $1::int`,
         params: [
           actual.id, d.areaId, d.materiaId, d.actividad, d.comision, d.docente,
-          d.observaciones, aula.id, horario.inicio, horario.fin,
+          d.observaciones, aula.id, horario.inicio, horario.fin, d.publica,
         ],
       },
     ];
@@ -554,6 +563,9 @@ export async function editarAsignacion(fd: FormData): Promise<void> {
     if (distinto(d.comision, actual.comision)) cambios.push(`comisión: ${actual.comision ?? "—"} → ${d.comision ?? "—"}`);
     if (distinto(d.docente, actual.docente)) cambios.push(`docente: ${actual.docente ?? "—"} → ${d.docente ?? "—"}`);
     if (distinto(d.observaciones, actual.observaciones)) cambios.push("observaciones");
+    if (d.publica !== null && d.publica !== actual.publica) {
+      cambios.push(d.publica ? "ahora la ven los estudiantes" : "ahora es interna: no la ven los estudiantes");
+    }
     if (aula.id !== actual.aula_id) cambios.push(`aula: ${actual.aula} → ${aula.nombre}`);
     if (horario.inicio !== actual.hora_inicio || horario.fin !== actual.hora_fin) {
       cambios.push(`horario: ${actual.hora_inicio}–${actual.hora_fin} → ${horario.inicio}–${horario.fin}`);
