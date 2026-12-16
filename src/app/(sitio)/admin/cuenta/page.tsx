@@ -6,7 +6,8 @@ import { listarAreas } from "@/lib/datos";
 import { exigirSeccion } from "@/lib/paginas";
 import { ROLES, puedeTodasLasAreas } from "@/lib/permisos";
 import { Aviso } from "@/components/Aviso";
-import { botonPrimario, campo, etiqueta, tarjeta } from "@/components/ui";
+import { botonPrimario, etiqueta, tarjeta } from "@/components/ui";
+import { CampoClave } from "@/components/CampoClave";
 
 export const metadata: Metadata = { title: "Mi cuenta" };
 export const dynamic = "force-dynamic";
@@ -69,15 +70,15 @@ export default async function MiCuenta({ searchParams }: { searchParams: Promise
           <label className={etiqueta} htmlFor="actual">
             {usuario.debeCambiar ? "Contraseña provisoria" : "Contraseña actual"}
           </label>
-          <input id="actual" name="actual" type="password" autoComplete="current-password" required className={campo} />
+          <CampoClave id="actual" name="actual" autoComplete="current-password" required />
         </div>
         <div>
           <label className={etiqueta} htmlFor="nueva">Contraseña nueva ({LARGO_MINIMO_CLAVE} caracteres o más)</label>
-          <input id="nueva" name="nueva" type="password" autoComplete="new-password" minLength={LARGO_MINIMO_CLAVE} required className={campo} />
+          <CampoClave id="nueva" name="nueva" autoComplete="new-password" minLength={LARGO_MINIMO_CLAVE} required />
         </div>
         <div>
           <label className={etiqueta} htmlFor="repetida">Repetila</label>
-          <input id="repetida" name="repetida" type="password" autoComplete="new-password" minLength={LARGO_MINIMO_CLAVE} required className={campo} />
+          <CampoClave id="repetida" name="repetida" autoComplete="new-password" minLength={LARGO_MINIMO_CLAVE} required />
         </div>
         <button type="submit" className={botonPrimario}>
           <KeyRound className="h-4 w-4" />

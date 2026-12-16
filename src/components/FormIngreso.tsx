@@ -4,6 +4,7 @@ import { useActionState } from "react";
 import { KeyRound } from "lucide-react";
 import { ingresar, type ResultadoIngreso } from "@/app/acciones";
 import { botonPrimario, campo, etiqueta } from "@/components/ui";
+import { CampoClave } from "@/components/CampoClave";
 
 /**
  * `primerIngreso`: todavía no existe ninguna cuenta. La contraseña compartida
@@ -40,14 +41,7 @@ export function FormIngreso({ siguiente, primerIngreso = false }: { siguiente: s
         <label htmlFor="clave" className={etiqueta}>
           Contraseña
         </label>
-        <input
-          id="clave"
-          name="clave"
-          type="password"
-          autoComplete="current-password"
-          required
-          className={campo}
-        />
+        <CampoClave id="clave" name="clave" autoComplete="current-password" required />
       </div>
       {estado?.error && (
         <p role="alert" className="text-sm text-red-600 dark:text-red-400">
