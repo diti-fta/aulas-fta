@@ -325,7 +325,8 @@ export async function iniciarSesion(emailCrudo: unknown, clave: string): Promise
   }
 
   await sql`
-    UPDATE usuarios SET intentos_fallidos = 0, bloqueado_hasta = NULL, ultimo_ingreso = NOW()
+    UPDATE usuarios SET intentos_fallidos = 0, bloqueado_hasta = NULL, ultimo_ingreso = NOW(),
+           pidio_clave_at = NULL
      WHERE id = ${u.id}
   `;
   await crearCookie(u.id, u.version_sesion);

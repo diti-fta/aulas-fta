@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useActionState } from "react";
 import { KeyRound } from "lucide-react";
 import { ingresar, type ResultadoIngreso } from "@/app/acciones";
@@ -39,9 +40,17 @@ export function FormIngreso({ siguiente, primerIngreso = false }: { siguiente: s
         />
       </div>
       <div>
-        <label htmlFor="clave" className={etiqueta}>
-          Contraseña
-        </label>
+        <div className="flex items-baseline justify-between gap-2">
+          <label htmlFor="clave" className={etiqueta}>
+            Contraseña
+          </label>
+          {/* En el primer ingreso todavía no hay cuentas: no hay nada que recuperar. */}
+          {!primerIngreso && (
+            <Link href="/ingresar/olvide" className="text-xs font-medium text-emerald-700 hover:underline dark:text-emerald-400">
+              ¿Olvidaste tu contraseña?
+            </Link>
+          )}
+        </div>
         <CampoClave id="clave" name="clave" autoComplete="current-password" required />
       </div>
       {estado?.error && (
@@ -54,7 +63,7 @@ export function FormIngreso({ siguiente, primerIngreso = false }: { siguiente: s
         {enviando ? "Verificando…" : "Ingresar"}
       </button>
       <p className="text-xs text-zinc-500 dark:text-zinc-400">
-        Si no tenés cuenta o te olvidaste la contraseña, escribile a <Contacto />.
+        Si no tenés cuenta, escribile a <Contacto />.
       </p>
     </form>
   );

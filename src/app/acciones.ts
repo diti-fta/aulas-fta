@@ -4,7 +4,7 @@ import { avisarCambio } from "@/lib/cache";
 import { redirect } from "next/navigation";
 import { sql, transaccion, esSuperposicion, type Consulta } from "@/lib/db";
 import { ensureSchema } from "@/lib/schema";
-import { cerrarSesion, exigir, exigirUsuario, iniciarSesion } from "@/lib/auth";
+import { cerrarSesion, esEmail, exigir, exigirUsuario, iniciarSesion, normalizarEmail } from "@/lib/auth";
 import { puedeArea, type Usuario } from "@/lib/permisos";
 import { registrar } from "@/lib/registro";
 import { feriadosEntre, titulo } from "@/lib/datos";
@@ -39,6 +39,34 @@ export async function ingresar(_prev: ResultadoIngreso, fd: FormData): Promise<R
 export async function salir(): Promise<void> {
   await cerrarSesion();
   redirect("/agenda");
+}
+
+export type ResultadoPedidoClave = { ok: true; email: string } | { ok: false; mensaje: string } | null;
+
+/**
+ * «¿Olvidaste tu contraseña?». Mientras la app no pueda mandar correos, el
+ * pedido queda anotado en la cuenta y les aparece a las cuentas totales en
+ * Usuarios, que le pasan a la persona una provisoria por otro medio.
+ *
+ * La respuesta es la misma haya cuenta o no, para no revelar qué correos
+ * están registrados. Solo marca cuentas que ya existen: no crea nada, y
+ * pedirlo varias veces no suma pedidos (queda la fecha del primero).
+ */
+export async function pedirClaveNueva(_prev: ResultadoPedidoClave, fd: FormData): Promise<ResultadoPedidoClave> {
+  const email = normalizarEmail(fd.get("email"));
+  if (!email) return { ok: false, mensaje: "Escribí tu correo." };
+  if (!esEmail(email)) return { ok: false, mensaje: "El correo no parece válido." };
+  try {
+    await ensureSchema();
+    await sql`
+      UPDATE usuarios SET pidio_clave_at = COALESCE(pidio_clave_at, NOW())
+       WHERE email = ${email} AND activo
+    `;
+  } catch (error) {
+    console.error("No se pudo anotar el pedido de contraseña", error);
+    return { ok: false, mensaje: "No se pudo enviar el pedido. Probá de nuevo en un rato." };
+  }
+  return { ok: true, email };
 }
 
 /* ====================================================================== */

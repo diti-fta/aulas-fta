@@ -12,6 +12,8 @@ export type FilaUsuario = {
   bloqueado: boolean;
   areas: number[];
   ultimo_ms: number | null;
+  /** Cuándo pidió una contraseña nueva desde Ingresar, si hay un pedido pendiente. */
+  pidio_ms: number | null;
 };
 
 export async function listarUsuarios(): Promise<FilaUsuario[]> {
@@ -20,6 +22,7 @@ export async function listarUsuarios(): Promise<FilaUsuario[]> {
     SELECT u.id, u.email, u.nombre, u.rol, u.activo, u.debe_cambiar,
            COALESCE(u.bloqueado_hasta > NOW(), FALSE) AS bloqueado,
            (EXTRACT(EPOCH FROM u.ultimo_ingreso) * 1000)::float8 AS ultimo_ms,
+           CASE WHEN u.activo THEN (EXTRACT(EPOCH FROM u.pidio_clave_at) * 1000)::float8 END AS pidio_ms,
            COALESCE((SELECT json_agg(ua.area_id ORDER BY ua.area_id)
                        FROM usuario_areas ua WHERE ua.usuario_id = u.id), '[]'::json) AS areas
       FROM usuarios u
@@ -31,4 +34,13 @@ export async function listarUsuarios(): Promise<FilaUsuario[]> {
     const areas = typeof f.areas === "string" ? JSON.parse(f.areas) : f.areas;
     return { ...f, areas: Array.isArray(areas) ? areas.map(Number) : [] };
   });
+}
+
+/** Cuántas cuentas activas pidieron una contraseña nueva y esperan respuesta. */
+export async function pedidosDeClavePendientes(): Promise<number> {
+  await ensureSchema();
+  const [fila] = (await sql`
+    SELECT COUNT(*)::int AS n FROM usuarios WHERE activo AND pidio_clave_at IS NOT NULL
+  `) as { n: number }[];
+  return fila?.n ?? 0;
 }

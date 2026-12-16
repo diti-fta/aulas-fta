@@ -637,7 +637,7 @@ export async function reiniciarClave(_prev: ResultadoCuenta, fd: FormData): Prom
       UPDATE usuarios
          SET clave_hash = ${await hashear(clave)}, debe_cambiar = TRUE,
              version_sesion = version_sesion + 1, intentos_fallidos = 0, bloqueado_hasta = NULL,
-             updated_at = NOW()
+             pidio_clave_at = NULL, updated_at = NOW()
        WHERE id = ${id}
       RETURNING nombre, email
     `) as { nombre: string; email: string }[];
@@ -660,4 +660,25 @@ export async function reiniciarClave(_prev: ResultadoCuenta, fd: FormData): Prom
   } catch (error) {
     return { ok: false, envio, mensaje: mensajeDeError(error) };
   }
+}
+
+/** Saca de la lista un pedido de contraseña nueva sin tocar la cuenta (por ejemplo, si no era de la persona). */
+export async function descartarPedidoClave(fd: FormData): Promise<void> {
+  await ejecutar(fd, "/admin/usuarios", async (u) => {
+    exigir(puedeCuentas(u), SIN_PERMISO_CUENTAS);
+    const id = entero(fd, "id");
+    const [fila] = (await sql`
+      UPDATE usuarios SET pidio_clave_at = NULL
+       WHERE id = ${id} AND pidio_clave_at IS NOT NULL
+      RETURNING nombre, email
+    `) as { nombre: string; email: string }[];
+    if (!fila) throw new Aviso("Ese pedido ya no está pendiente.");
+    await registrar(u, {
+      accion: "descartar_pedido_clave",
+      objeto: "usuario",
+      objetoId: id,
+      detalle: `Descartó el pedido de contraseña nueva de ${fila.nombre} (${fila.email}), sin cambiarle la contraseña.`,
+    });
+    return `Se descartó el pedido de ${fila.nombre}. Su contraseña sigue igual.`;
+  });
 }

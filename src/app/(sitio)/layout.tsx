@@ -1,6 +1,8 @@
 import Link from "next/link";
 import { Building2, GraduationCap, KeyRound, LogIn, LogOut, MonitorPlay, Settings } from "lucide-react";
 import { usuarioActual } from "@/lib/auth";
+import { puedeCuentas } from "@/lib/permisos";
+import { pedidosDeClavePendientes } from "@/lib/usuarios";
 import { salir } from "@/app/acciones";
 import { BotonTema } from "@/components/BotonTema";
 import { Pestanas } from "@/components/Pestanas";
@@ -11,6 +13,9 @@ const icono =
 export default async function SitioLayout({ children }: { children: React.ReactNode }) {
   const usuario = await usuarioActual();
   const admin = usuario !== null;
+  // Quien maneja las cuentas ve los pedidos de contraseña nueva en todas las
+  // páginas hasta resolverlos: la app todavía no puede avisar por correo.
+  const pedidosDeClave = puedeCuentas(usuario) ? await pedidosDeClavePendientes().catch(() => 0) : 0;
 
   return (
     <div className="flex min-h-screen flex-col">
@@ -86,6 +91,20 @@ export default async function SitioLayout({ children }: { children: React.ReactN
             <KeyRound className="h-4 w-4 shrink-0" />
             <span>
               Entraste con una contraseña provisoria. <strong>Cambiala acá</strong> para poder guardar cambios.
+            </span>
+          </Link>
+        )}
+        {pedidosDeClave > 0 && (
+          <Link
+            href="/admin/usuarios#pedidos"
+            className="mb-5 flex items-center gap-3 rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900 transition hover:bg-amber-100 dark:border-amber-800 dark:bg-amber-950/50 dark:text-amber-100 dark:hover:bg-amber-950"
+          >
+            <KeyRound className="h-4 w-4 shrink-0" />
+            <span>
+              {pedidosDeClave === 1
+                ? "Una persona pidió una contraseña nueva."
+                : `${pedidosDeClave} personas pidieron una contraseña nueva.`}{" "}
+              <strong>Ver los pedidos</strong>
             </span>
           </Link>
         )}

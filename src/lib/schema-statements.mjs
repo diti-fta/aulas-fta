@@ -8,7 +8,7 @@
  * Al cambiar estas sentencias hay que subir SCHEMA_VERSION: si no, la
  * migración no llega a las bases que ya existen.
  */
-export const SCHEMA_VERSION = 3;
+export const SCHEMA_VERSION = 4;
 
 export const SCHEMA_STATEMENTS = [
   // Necesaria para que la base misma impida dos usos del mismo aula que se
@@ -179,6 +179,14 @@ export const SCHEMA_STATEMENTS = [
   // lo que se cargue a mano por SQL, toma el valor sin tener que tocarlo.
   // Quien no ingresó ve una reserva interna solo como «Reservado».
   `ALTER TABLE asignaciones ADD COLUMN IF NOT EXISTS publica BOOLEAN`,
+
+  /* ---------- pedidos de contraseña nueva (versión 4) ---------- */
+
+  // Cuándo pidió la persona, desde Ingresar, una contraseña nueva. Mientras
+  // la app no pueda mandar correos, el pedido les aparece a las cuentas
+  // totales en Usuarios. Se borra al darle una provisoria, al descartarlo o
+  // cuando la persona vuelve a entrar con su contraseña.
+  `ALTER TABLE usuarios ADD COLUMN IF NOT EXISTS pidio_clave_at TIMESTAMPTZ`,
 
   /* ---------- datos iniciales (solo si la tabla está vacía) ---------- */
 
