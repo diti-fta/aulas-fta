@@ -135,7 +135,8 @@ export function ProveedorCreacion({
 }
 
 /* ====================================================================== */
-/* Pista: una fila de la vista Día o una columna de la vista Semana        */
+/* Pista: una fila de la vista Día, una columna de la vista Semana o la    */
+/* barra de un día en la Semana completa                                  */
 /* ====================================================================== */
 
 export function Pista({
@@ -144,6 +145,7 @@ export function Pista({
   fecha,
   ocupados,
   bloqueo,
+  barra = false,
   className,
   style,
   children,
@@ -156,6 +158,11 @@ export function Pista({
   ocupados: [string, string][];
   /** Si no se puede asignar acá (feriado, aula desactivada), el motivo. */
   bloqueo?: string;
+  /**
+   * Una barra finita (la Semana completa): el horario elegido no entra
+   * adentro, así que se muestra en una etiqueta debajo.
+   */
+  barra?: boolean;
   className?: string;
   style?: React.CSSProperties;
   children?: React.ReactNode;
@@ -165,6 +172,9 @@ export function Pista({
   const tipoPuntero = useRef<string>("mouse");
   const [arrastre, setArrastre] = useState<{ ancla: number; actual: number } | null>(null);
 
+  // En la barra finita de la Semana completa, de a media hora: de a cuarto
+  // serían un par de píxeles y costaría caer en una hora redonda.
+  const paso = barra ? 30 : PASO;
   const pasada = ctx ? fecha < ctx.hoy : true;
   const habilitada = !!ctx && !pasada && !bloqueo;
   const tomados = useMemo(() => ocupados.map(([a, b]) => [minutos(a), minutos(b)] as const), [ocupados]);
@@ -183,13 +193,13 @@ export function Pista({
     const r = ref.current!.getBoundingClientRect();
     const proporcion = orientacion === "horizontal" ? (x - r.left) / r.width : (y - r.top) / r.height;
     const m = INICIO + Math.min(Math.max(proporcion, 0), 0.9999) * RANGO;
-    return Math.floor(m / PASO) * PASO;
+    return Math.floor(m / paso) * paso;
   };
 
-  /** Del arrastre a un horario: incluye el cuarto de hora donde se soltó. */
+  /** Del arrastre a un horario: incluye el tramo (cuarto o media hora) donde se soltó. */
   const franjaDeArrastre = (a: { ancla: number; actual: number }) => {
     let ini = Math.min(a.ancla, a.actual);
-    let fin = Math.max(a.ancla, a.actual) + PASO;
+    let fin = Math.max(a.ancla, a.actual) + paso;
     if (fin - ini < DURACION_MINIMA_MIN) {
       fin = ini + DURACION_MINIMA_MIN;
       if (fin > FIN) {
@@ -266,7 +276,32 @@ export function Pista({
       }}
     >
       {children}
-      {fantasma && (
+      {fantasma && barra && (
+        <>
+          <div
+            aria-hidden
+            style={posicion(fantasma.ini, fantasma.fin)}
+            className={`pointer-events-none absolute inset-y-0 z-10 rounded-sm ${fantasmaChoca ? "bg-red-500/70" : "bg-emerald-500/80"}`}
+          />
+          <span
+            aria-hidden
+            // Hacia la derecha si arranca en la primera mitad del día; si no, hacia la izquierda.
+            style={
+              fantasma.ini - INICIO < RANGO / 2
+                ? { left: `${((fantasma.ini - INICIO) / RANGO) * 100}%` }
+                : { right: `${100 - ((fantasma.fin - INICIO) / RANGO) * 100}%` }
+            }
+            className={`pointer-events-none absolute top-full z-30 mt-1 whitespace-nowrap rounded-md border px-1.5 py-0.5 text-[11px] font-semibold shadow-sm ${
+              fantasmaChoca
+                ? "border-red-500 bg-red-50 text-red-800 dark:bg-red-950 dark:text-red-200"
+                : "border-emerald-500 bg-emerald-50 text-emerald-900 dark:bg-emerald-950 dark:text-emerald-100"
+            }`}
+          >
+            {fantasmaChoca ? "Ocupada" : "Nueva"} {hhmm(fantasma.ini)}–{hhmm(fantasma.fin)}
+          </span>
+        </>
+      )}
+      {fantasma && !barra && (
         <div
           aria-hidden
           style={posicion(fantasma.ini, fantasma.fin)}

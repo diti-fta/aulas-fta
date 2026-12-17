@@ -298,6 +298,11 @@ export function GrillaEdificio({
 }) {
   const atenuar = (u: Ocurrencia) => resaltar != null && u.area_id !== resaltar;
   const lunes = fechas[0];
+  // Una rayita en cada hora par (8, 10… 22), para ubicarse al arrastrar sobre la barra.
+  const h = 100 / HORAS.length;
+  const marcasDeHora = {
+    backgroundImage: `repeating-linear-gradient(to right, transparent 0, transparent calc(${h}% - 1px), rgb(113 113 122 / 0.45) calc(${h}% - 1px), rgb(113 113 122 / 0.45) ${h}%, transparent ${h}%, transparent ${2 * h}%)`,
+  };
 
   // Como una planilla con paneles fijos: los días quedan arriba y las aulas a la
   // izquierda mientras se recorre la grilla.
@@ -365,18 +370,29 @@ export function GrillaEdificio({
                   const visibles = feriado ? activos : delDia;
                   return (
                     <td key={f} className={`min-w-[150px] border-b border-l border-zinc-100 p-1.5 dark:border-zinc-800/70 ${feriado ? "rayado" : ""}`}>
-                      <div className="relative mb-1.5 h-1.5 overflow-hidden rounded-full bg-zinc-200/70 dark:bg-zinc-800" aria-hidden="true">
+                      <Pista
+                        orientacion="horizontal"
+                        barra
+                        aula={aula}
+                        fecha={f}
+                        ocupados={tomadas(activos)}
+                        bloqueo={feriado ? `Feriado: ${feriado}` : aula.inactiva ? "Aula desactivada" : undefined}
+                        className="relative mb-1.5 h-4 rounded bg-zinc-200/70 dark:bg-zinc-800"
+                        style={marcasDeHora}
+                      >
                         {activos.map((u) => (
                           <span
                             key={u.id}
-                            className={`absolute inset-y-0 ${puntoDeArea({ id: u.area_id, tipo: u.area_tipo })} ${atenuar(u) ? "opacity-30" : ""}`}
+                            aria-hidden="true"
+                            title={descripcion(u)}
+                            className={`absolute inset-y-0 rounded-sm ${puntoDeArea({ id: u.area_id, tipo: u.area_tipo })} ${atenuar(u) ? "opacity-30" : ""}`}
                             style={{
                               left: `${porcentaje(u.hora_inicio)}%`,
                               width: `calc(${porcentaje(u.hora_fin) - porcentaje(u.hora_inicio)}% - 1px)`,
                             }}
                           />
                         ))}
-                      </div>
+                      </Pista>
                       {feriado && visibles.length === 0 ? (
                         <p className="px-1 text-zinc-500 dark:text-zinc-400">{feriado}</p>
                       ) : (

@@ -353,8 +353,10 @@ async function VistaEdificio({
       <GrillaEdificio aulas={filas} fechas={fechas} usos={usos} feriados={feriados} hoy={hoyStr} resaltar={resaltar} />
       <Referencias />
       <p className="text-xs text-zinc-500 dark:text-zinc-400">
-        La barra de cada día va de 7 a 23: los huecos son horas libres. Tocá el nombre de un aula o de un día para verlo
-        hora por hora{conSesion ? " y asignar arrastrando sobre la grilla" : ""}.
+        La barra de cada día va de 7 a 23, con una marca cada dos horas: los huecos son horas libres.
+        {conSesion
+          ? " Para asignar, arrastrá sobre la barra (en el celular, tocala) y ajustá el horario en el formulario. Para más precisión, tocá el nombre del aula o del día y usá la grilla hora por hora."
+          : " Tocá el nombre de un aula o de un día para verlo hora por hora."}
       </p>
     </div>
   );
