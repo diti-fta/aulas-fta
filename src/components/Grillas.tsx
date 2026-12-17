@@ -1,7 +1,8 @@
 import Link from "next/link";
 import { titulo, type Ocurrencia } from "@/lib/datos";
 import { HORA_APERTURA, HORA_CIERRE, fechaConDia, minutos } from "@/lib/fechas";
-import { colorDeUso } from "@/components/ui";
+import { nombreCorto } from "@/lib/clases";
+import { colorDeUso, puntoDeArea } from "@/components/ui";
 import { Pista } from "@/components/CrearEnGrilla";
 
 /** Las franjas activas de una pista, para que el arrastre sepa qué está tomado. */
@@ -220,6 +221,179 @@ export function GrillaSemana({
           ))}
         </div>
       </div>
+    </div>
+  );
+}
+
+/** «08:00» → «8»; «08:30» → «8:30». */
+function horaCorta(hora: string): string {
+  const [h, m] = hora.split(":");
+  return m === "00" ? String(Number(h)) : `${Number(h)}:${m}`;
+}
+
+/** 1.920 minutos → «32 h»; 90 → «1,5 h». */
+function horasLegibles(min: number): string {
+  const h = min / 60;
+  return `${Number.isInteger(h) ? h : h.toFixed(1).replace(".", ",")} h`;
+}
+
+/** «Hotelería 2° · com. A», o el nombre del área para las secretarías. */
+function quienUsa(u: Ocurrencia): string {
+  const area = u.area_tipo === "carrera" ? `${nombreCorto(u.area)}${u.anio ? ` ${u.anio}°` : ""}` : u.area;
+  return [area, u.comision ? `com. ${u.comision}` : null].filter(Boolean).join(" · ");
+}
+
+function EntradaEdificio({ uso, atenuada }: { uso: Ocurrencia; atenuada: boolean }) {
+  const clases = `block rounded border-l-4 px-1.5 py-1 leading-tight ${colorDeUso(uso)} ${
+    uso.modificada && uso.estado === "activa" && !uso.oculta ? "ring-2 ring-amber-400" : ""
+  } ${atenuada ? "opacity-30" : ""}`;
+  const contenido = (
+    <>
+      <span className="tabular-nums opacity-80">
+        {horaCorta(uso.hora_inicio)}–{horaCorta(uso.hora_fin)}
+      </span>{" "}
+      <span className="font-semibold">{titulo(uso)}</span>
+      {!uso.oculta && <span className="block opacity-80">{quienUsa(uso)}</span>}
+    </>
+  );
+  if (uso.oculta) {
+    return (
+      <div title={`Reservado: ${uso.aula}, ${uso.hora_inicio} a ${uso.hora_fin}`} className={clases}>
+        {contenido}
+      </div>
+    );
+  }
+  return (
+    <Link
+      href={`/asignaciones/${uso.asignacion_id}#o-${uso.id}`}
+      title={descripcion(uso)}
+      className={`${clases} transition hover:shadow-md`}
+    >
+      {contenido}
+    </Link>
+  );
+}
+
+/**
+ * Todo el edificio en una semana, como la planilla de aulas: una fila por
+ * aula y una columna por día. La barra de cada celda es el día de 7 a 23, así
+ * se ven de un vistazo los huecos libres entre clases.
+ */
+export function GrillaEdificio({
+  aulas,
+  fechas,
+  usos,
+  feriados,
+  hoy,
+  resaltar,
+}: {
+  /** `inactiva`: un aula desactivada que aparece porque esa semana tiene algo. */
+  aulas: { id: number; nombre: string; capacidad?: number; inactiva?: boolean }[];
+  fechas: string[];
+  usos: Ocurrencia[];
+  feriados: Map<string, string>;
+  hoy: string;
+  /** Una carrera o área para destacar: las demás quedan atenuadas. */
+  resaltar?: number | null;
+}) {
+  const atenuar = (u: Ocurrencia) => resaltar != null && u.area_id !== resaltar;
+  const lunes = fechas[0];
+
+  // Como una planilla con paneles fijos: los días quedan arriba y las aulas a la
+  // izquierda mientras se recorre la grilla.
+  return (
+    <div className="isolate max-h-[calc(100vh-7rem)] overflow-auto rounded-xl border border-zinc-200 bg-white dark:border-zinc-800 dark:bg-zinc-900">
+      <table className="w-full min-w-[1000px] border-separate border-spacing-0 text-[11px]">
+        <thead>
+          <tr>
+            <th scope="col" className="sticky left-0 top-0 z-30 w-36 border-b border-zinc-200 bg-white px-3 py-2 text-left text-xs font-medium text-zinc-500 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-400">
+              Aula
+            </th>
+            {fechas.map((f) => (
+              <th
+                key={f}
+                scope="col"
+                className={`sticky top-0 z-20 border-b border-l border-zinc-200 bg-white px-2 py-2 text-center text-sm font-medium dark:border-zinc-800 dark:bg-zinc-900 ${
+                  f === hoy ? "text-emerald-700 dark:text-emerald-400" : ""
+                }`}
+              >
+                <Link href={`/agenda?vista=dia&fecha=${f}`} className="hover:underline" title="Ver ese día hora por hora">
+                  {fechaConDia(f)}
+                </Link>
+                {feriados.has(f) && (
+                  <span className="block truncate text-[11px] font-normal text-red-600 dark:text-red-400" title={feriados.get(f)}>
+                    Feriado
+                  </span>
+                )}
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {aulas.map((aula) => {
+            const propios = usos.filter((u) => u.aula_id === aula.id);
+            const ocupados = propios
+              .filter((u) => u.estado === "activa")
+              .reduce((total, u) => total + minutos(u.hora_fin) - minutos(u.hora_inicio), 0);
+            return (
+              <tr key={aula.id} className="align-top">
+                <th scope="row" className="sticky left-0 z-10 border-b border-zinc-100 bg-white px-3 py-2 text-left font-normal dark:border-zinc-800/70 dark:bg-zinc-900">
+                  <Link
+                    href={`/agenda?vista=semana&aula=${aula.id}&fecha=${lunes}`}
+                    className="text-sm font-medium hover:underline"
+                    title="Ver la semana de esta aula hora por hora"
+                  >
+                    {aula.nombre}
+                  </Link>
+                  <span className="mt-0.5 block text-zinc-500 dark:text-zinc-400">
+                    {[
+                      aula.capacidad ? `${aula.capacidad} personas` : null,
+                      aula.inactiva ? "desactivada" : null,
+                      ocupados > 0 ? `${horasLegibles(ocupados)} ocupada` : "libre toda la semana",
+                    ]
+                      .filter(Boolean)
+                      .join(" · ")}
+                  </span>
+                </th>
+                {fechas.map((f) => {
+                  const feriado = feriados.get(f);
+                  const delDia = propios
+                    .filter((u) => u.fecha === f)
+                    .sort((a, b) => a.hora_inicio.localeCompare(b.hora_inicio));
+                  const activos = delDia.filter((u) => u.estado === "activa");
+                  // En un feriado se suspende todo: mostrar cada clase tachada no aporta.
+                  const visibles = feriado ? activos : delDia;
+                  return (
+                    <td key={f} className={`min-w-[150px] border-b border-l border-zinc-100 p-1.5 dark:border-zinc-800/70 ${feriado ? "rayado" : ""}`}>
+                      <div className="relative mb-1.5 h-1.5 overflow-hidden rounded-full bg-zinc-200/70 dark:bg-zinc-800" aria-hidden="true">
+                        {activos.map((u) => (
+                          <span
+                            key={u.id}
+                            className={`absolute inset-y-0 ${puntoDeArea({ id: u.area_id, tipo: u.area_tipo })} ${atenuar(u) ? "opacity-30" : ""}`}
+                            style={{
+                              left: `${porcentaje(u.hora_inicio)}%`,
+                              width: `calc(${porcentaje(u.hora_fin) - porcentaje(u.hora_inicio)}% - 1px)`,
+                            }}
+                          />
+                        ))}
+                      </div>
+                      {feriado && visibles.length === 0 ? (
+                        <p className="px-1 text-zinc-500 dark:text-zinc-400">{feriado}</p>
+                      ) : (
+                        <div className="space-y-1">
+                          {visibles.map((u) => (
+                            <EntradaEdificio key={u.id} uso={u} atenuada={atenuar(u)} />
+                          ))}
+                        </div>
+                      )}
+                    </td>
+                  );
+                })}
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
     </div>
   );
 }

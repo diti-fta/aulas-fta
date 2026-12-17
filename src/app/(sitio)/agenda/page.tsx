@@ -29,7 +29,7 @@ import {
   sumarDias,
 } from "@/lib/fechas";
 import { Aviso } from "@/components/Aviso";
-import { GrillaDia, GrillaSemana, Referencias } from "@/components/Grillas";
+import { GrillaDia, GrillaEdificio, GrillaSemana, Referencias } from "@/components/Grillas";
 import { ProveedorCreacion } from "@/components/CrearEnGrilla";
 import { SelectQueEnvia } from "@/components/EnvioAutomatico";
 import { botonSecundario, botonChico, campo, etiqueta, tarjeta } from "@/components/ui";
@@ -38,7 +38,7 @@ export const metadata: Metadata = { title: "Agenda" };
 export const dynamic = "force-dynamic";
 
 type Params = Record<string, string | undefined>;
-type Vista = "dia" | "semana" | "lista";
+type Vista = "dia" | "edificio" | "semana" | "lista";
 
 const enlace = (base: Params) =>
   `/agenda?${new URLSearchParams(
@@ -47,7 +47,7 @@ const enlace = (base: Params) =>
 
 export default async function Agenda({ searchParams }: { searchParams: Promise<Params> }) {
   const p = await searchParams;
-  const vista: Vista = p.vista === "semana" || p.vista === "lista" ? p.vista : "dia";
+  const vista: Vista = p.vista === "edificio" || p.vista === "semana" || p.vista === "lista" ? p.vista : "dia";
   const hoyStr = hoy();
   const fecha = esFecha(p.fecha) ? p.fecha : hoyStr;
 
@@ -66,14 +66,17 @@ export default async function Agenda({ searchParams }: { searchParams: Promise<P
   const contenido = (
     <>
       {vista === "dia" && <VistaDia fecha={fecha} hoyStr={hoyStr} conSesion={conSesion} />}
+      {vista === "edificio" && <VistaEdificio fecha={fecha} hoyStr={hoyStr} areaParam={p.area} conSesion={conSesion} />}
       {vista === "semana" && <VistaSemana fecha={fecha} hoyStr={hoyStr} aulaParam={p.aula} conSesion={conSesion} />}
       {vista === "lista" && <VistaLista p={p} hoyStr={hoyStr} conSesion={conSesion} />}
     </>
   );
 
-  const pestanas: [Vista, string][] = [
+  // [vista, nombre, nombre corto para el celular]
+  const pestanas: [Vista, string, string?][] = [
     ["dia", "Día"],
-    ["semana", "Semana por aula"],
+    ["edificio", "Semana completa", "Semana"],
+    ["semana", "Semana por aula", "Por aula"],
     ["lista", "Lista"],
   ];
 
@@ -88,19 +91,26 @@ export default async function Agenda({ searchParams }: { searchParams: Promise<P
             {admin && "; arrastrá sobre un espacio libre para asignarlo"}.
           </p>
         </div>
-        <div className="inline-flex rounded-lg bg-zinc-100 p-1 dark:bg-zinc-800">
-          {pestanas.map(([v, texto]) => (
+        <div className="inline-flex max-w-full overflow-x-auto rounded-lg bg-zinc-100 p-1 dark:bg-zinc-800">
+          {pestanas.map(([v, texto, corto]) => (
             <Link
               key={v}
               href={enlace({ vista: v, fecha: v === "lista" ? undefined : p.fecha, aula: p.aula })}
               aria-current={vista === v ? "page" : undefined}
-              className={`rounded-md px-3 py-1.5 text-sm font-medium transition ${
+              className={`whitespace-nowrap rounded-md px-2.5 py-1.5 text-sm font-medium transition sm:px-3 ${
                 vista === v
                   ? "bg-white text-zinc-900 shadow-sm dark:bg-zinc-950 dark:text-zinc-100"
                   : "text-zinc-500 hover:text-zinc-800 dark:text-zinc-400 dark:hover:text-zinc-200"
               }`}
             >
-              {texto}
+              {corto ? (
+                <>
+                  <span className="sm:hidden">{corto}</span>
+                  <span className="hidden sm:inline">{texto}</span>
+                </>
+              ) : (
+                texto
+              )}
             </Link>
           ))}
         </div>
@@ -246,6 +256,107 @@ function FilaDelDia({ uso, children }: { uso: Ocurrencia; children: React.ReactN
     >
       {children}
     </Link>
+  );
+}
+
+/* ---------------------------------------------------------------- Semana completa */
+
+/**
+ * Todas las aulas en una semana, como la planilla de aulas de siempre: sirve
+ * para ver el edificio entero, encontrar huecos y acomodar comisiones nuevas.
+ */
+async function VistaEdificio({
+  fecha,
+  hoyStr,
+  areaParam,
+  conSesion,
+}: {
+  fecha: string;
+  hoyStr: string;
+  areaParam?: string;
+  conSesion: boolean;
+}) {
+  const lunes = lunesDe(fecha);
+  const sabado = sumarDias(lunes, 5);
+  const [aulas, areas, todos, feriados] = await Promise.all([
+    listarAulas(true),
+    listarAreas(true),
+    ocurrenciasEntre({ desde: lunes, hasta: sabado }),
+    feriadosEntre(lunes, sabado),
+  ]);
+  const usos = segunQuienMira(todos, conSesion);
+  // El sábado aparece solo si esa semana tiene algo.
+  const dias = usos.some((u) => u.fecha === sabado) ? 6 : 5;
+  const fechas = Array.from({ length: dias }, (_, i) => sumarDias(lunes, i));
+  // También las aulas desactivadas, si esa semana tienen algo cargado.
+  const filas = [
+    ...aulas,
+    ...[
+      ...new Map(
+        usos
+          .filter((u) => !aulas.some((a) => a.id === u.aula_id))
+          .map((u) => [u.aula_id, { id: u.aula_id, nombre: u.aula, inactiva: true }])
+      ).values(),
+    ],
+  ];
+  const resaltar = areas.find((a) => String(a.id) === areaParam)?.id ?? null;
+  const area = resaltar === null ? undefined : String(resaltar);
+
+  return (
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-center gap-2">
+        <Link href={enlace({ vista: "edificio", fecha: sumarDias(lunes, -7), area })} className={botonSecundario} aria-label="Semana anterior">
+          <ChevronLeft className="h-4 w-4" />
+        </Link>
+        <form method="get" className="flex items-center gap-2">
+          <input type="hidden" name="vista" value="edificio" />
+          {area && <input type="hidden" name="area" value={area} />}
+          <input type="date" name="fecha" defaultValue={lunes} className={`${campo} w-auto`} aria-label="Una fecha de la semana" />
+          <button type="submit" className={botonSecundario}>
+            Ir
+          </button>
+        </form>
+        <Link href={enlace({ vista: "edificio", fecha: sumarDias(lunes, 7), area })} className={botonSecundario} aria-label="Semana siguiente">
+          <ChevronRight className="h-4 w-4" />
+        </Link>
+        {lunesDe(hoyStr) !== lunes && (
+          <Link href={enlace({ vista: "edificio", area })} className={botonSecundario}>
+            Esta semana
+          </Link>
+        )}
+        <h2 className="ml-2 text-base font-semibold">
+          Semana del {fechaCorta(lunes)} al {fechaCorta(fechas[fechas.length - 1])}
+        </h2>
+      </div>
+
+      <form method="get" className="inline-flex max-w-full items-center gap-2 text-sm">
+        <input type="hidden" name="vista" value="edificio" />
+        <input type="hidden" name="fecha" value={lunes} />
+        <label htmlFor="resaltar" className="shrink-0 text-zinc-600 dark:text-zinc-400">
+          Resaltar
+        </label>
+        <SelectQueEnvia id="resaltar" name="area" defaultValue={area ?? ""} className={`${campo} min-w-0`}>
+          <option value="">Todas las carreras y áreas</option>
+          {areas.map((a) => (
+            <option key={a.id} value={a.id}>
+              {a.nombre}
+            </option>
+          ))}
+        </SelectQueEnvia>
+        <noscript>
+          <button type="submit" className={botonSecundario}>
+            Ver
+          </button>
+        </noscript>
+      </form>
+
+      <GrillaEdificio aulas={filas} fechas={fechas} usos={usos} feriados={feriados} hoy={hoyStr} resaltar={resaltar} />
+      <Referencias />
+      <p className="text-xs text-zinc-500 dark:text-zinc-400">
+        La barra de cada día va de 7 a 23: los huecos son horas libres. Tocá el nombre de un aula o de un día para verlo
+        hora por hora{conSesion ? " y asignar arrastrando sobre la grilla" : ""}.
+      </p>
+    </div>
   );
 }
 
