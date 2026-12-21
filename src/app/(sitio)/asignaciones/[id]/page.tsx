@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { ArrowLeft, Ban, EyeOff, Lock, MoveRight, Pencil, RotateCcw, Trash2 } from "lucide-react";
+import { AlertTriangle, ArrowLeft, Ban, CalendarCheck2, EyeOff, Lock, MoveRight, Pencil, RotateCcw, Trash2 } from "lucide-react";
 import { usuarioActual } from "@/lib/auth";
 import { areasPermitidas, puedeArea } from "@/lib/permisos";
 import { historialDe, momentoLegible } from "@/lib/registro";
@@ -20,7 +20,10 @@ import {
   eliminarAsignacion,
   moverFecha,
   reactivarFecha,
+  reintentarCalendario,
 } from "@/app/acciones";
+import { calendarioDeAsignacion, calendarioListo } from "@/lib/google";
+import { CamposCalendario } from "@/components/CamposCalendario";
 import { Aviso } from "@/components/Aviso";
 import {
   botonChico,
@@ -59,12 +62,17 @@ export default async function DetalleAsignacion({
   // Edita solo quien tiene a cargo la carrera o el área de esta clase. El
   // resto de las cuentas la ve, con su historial, pero sin poder tocarla.
   const admin = puedeArea(usuario, a.area_id);
-  const [aulas, todasLasAreas, todasLasMaterias, historial] = await Promise.all([
+  const [aulas, todasLasAreas, todasLasMaterias, historial, cal, calendario] = await Promise.all([
     admin ? listarAulas(true) : [],
     admin ? listarAreas(true) : [],
     admin ? listarMaterias(true) : [],
     usuario ? historialDe("asignacion", a.id) : [],
+    // Los invitados y el evento los ven solo las cuentas de la facultad.
+    usuario ? calendarioDeAsignacion(a.id) : null,
+    admin && a.tipo === "especifica" ? calendarioListo() : null,
   ]);
+  // La casilla aparece si hay calendario conectado, o si la reserva ya tenía evento.
+  const nombreCalendario = calendario?.nombre ?? (cal?.en_calendario || cal?.url ? "el calendario de la facultad" : null);
   const areas = areasPermitidas(usuario, todasLasAreas);
   const materias = todasLasMaterias.filter((m) => puedeArea(usuario, m.area_id));
 
@@ -119,6 +127,49 @@ export default async function DetalleAsignacion({
           />
           <Dato titulo="Observaciones" valor={a.observaciones} />
         </dl>
+
+        {cal && (cal.url || cal.en_calendario) && (
+          <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-2 text-sm">
+            {cal.url ? (
+              <a
+                href={cal.url}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1.5 font-medium text-emerald-700 hover:underline dark:text-emerald-400"
+              >
+                <CalendarCheck2 className="h-4 w-4" />
+                Ver evento
+              </a>
+            ) : (
+              <span className="inline-flex items-center gap-1.5 text-zinc-500 dark:text-zinc-400">
+                <CalendarCheck2 className="h-4 w-4" />
+                Evento en el calendario: todavía sin crear
+              </span>
+            )}
+            {cal.invitados.length > 0 && (
+              <span className="text-zinc-600 dark:text-zinc-300">Invitados: {cal.invitados.join(", ")}</span>
+            )}
+          </div>
+        )}
+
+        {cal?.error && (
+          <div className="mt-4 flex flex-wrap items-start justify-between gap-3 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-950 dark:bg-amber-950/50 dark:text-amber-100">
+            <p className="flex items-start gap-2">
+              <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
+              <span>El evento del calendario no está al día. {cal.error}</span>
+            </p>
+            {admin && (
+              <form action={reintentarCalendario}>
+                <input type="hidden" name="asignacion_id" value={a.id} />
+                <input type="hidden" name="volver" value={base} />
+                <button type="submit" className={`${botonChico} border border-amber-400 py-1.5 hover:bg-amber-100 dark:hover:bg-amber-900`}>
+                  <RotateCcw className="h-3.5 w-3.5" />
+                  Reintentar
+                </button>
+              </form>
+            )}
+          </div>
+        )}
 
         {usuario && !admin && (
           <p className="mt-5 border-t border-zinc-200 pt-4 text-sm text-zinc-500 dark:border-zinc-800 dark:text-zinc-400">
@@ -180,6 +231,16 @@ export default async function DetalleAsignacion({
                 <div className="sm:col-span-2 lg:col-span-3">
                   <CasillaPublica inicial={a.publica} />
                 </div>
+                {a.tipo === "especifica" && nombreCalendario && (
+                  <div className="sm:col-span-2 lg:col-span-3">
+                    <CamposCalendario
+                      calendario={nombreCalendario}
+                      marcada={cal?.en_calendario ?? false}
+                      invitados={cal?.invitados.join(", ") ?? ""}
+                      idBase="e-cal"
+                    />
+                  </div>
+                )}
                 <div>
                   <label className={etiqueta} htmlFor="e-aula">Aula</label>
                   <select id="e-aula" name="aula_id" defaultValue={a.aula_id} className={campo}>
@@ -224,7 +285,7 @@ export default async function DetalleAsignacion({
                 <input type="hidden" name="volver" value={base} />
                 <label className="flex items-center gap-2">
                   <input type="checkbox" name="confirmar" value="si" required className="h-4 w-4 accent-red-600" />
-                  Sí, eliminar esta asignación y sus {a.total} fecha(s). No se puede deshacer.
+                  Sí, eliminar esta asignación y sus {a.total} fecha(s){cal?.url ? ", y su evento del calendario (se avisa a los invitados)" : ""}. No se puede deshacer.
                 </label>
                 <button type="submit" className={botonPeligro}>Eliminar</button>
               </form>

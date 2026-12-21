@@ -20,6 +20,7 @@ import {
 } from "@/lib/fechas";
 import { buscarChoques, describirChoque, problemaDeHorario, type Franja } from "@/lib/reglas";
 import { Aviso, conAviso, entero, mensajeDeError, rutaSegura, texto } from "@/lib/formularios";
+import { MAX_INVITADOS, borrarEventoSuelto, eventoDe, leerInvitados, sincronizar } from "@/lib/google";
 
 /* ====================================================================== */
 /* Sesión                                                                  */
@@ -89,6 +90,8 @@ function nombreParaRegistro(x: { materia: string | null; actividad: string | nul
 export type ResultadoAsignar = {
   ok: boolean;
   mensaje: string;
+  /** Se guardó, pero algo de Google Calendar falló. */
+  atencion?: string;
   detalles?: string[];
   creadas?: { id: number; etiqueta: string }[];
   envio: number;
@@ -144,6 +147,23 @@ async function leerDescripcion(fd: FormData, u: Usuario) {
   };
 }
 
+/**
+ * «Crear evento en el calendario de la facultad» e «Invitados». Viajan con la
+ * marca «calendario_enviado», como la casilla de visible: sin ella, el
+ * formulario no los tenía y no se tocan. Solo para reservas de una fecha.
+ */
+function leerCalendario(fd: FormData, tipo: "especifica" | "recurrente") {
+  if (!fd.has("calendario_enviado")) return null;
+  const pedido = fd.get("en_calendario") === "1";
+  const leidos = leerInvitados(texto(fd, "invitados"));
+  if ("invalido" in leidos) throw new Aviso(`«${leidos.invalido}» no parece un correo. Separá los invitados con comas.`);
+  if (leidos.correos.length > MAX_INVITADOS) throw new Aviso(`Como máximo ${MAX_INVITADOS} invitados.`);
+  return {
+    enCalendario: pedido && tipo === "especifica",
+    invitados: leidos.correos.length > 0 ? leidos.correos.join(", ") : null,
+  };
+}
+
 async function leerAula(fd: FormData): Promise<{ id: number; nombre: string }> {
   const aulaId = entero(fd, "aula_id");
   if (!aulaId) throw new Aviso("Elegí el aula.");
@@ -185,6 +205,7 @@ export async function crearAsignacion(
 
     const tipo = fd.get("tipo") === "recurrente" ? "recurrente" : "especifica";
     const d = await leerDescripcion(fd, u);
+    const cal = leerCalendario(fd, tipo) ?? { enCalendario: false, invitados: null };
     const aula = await leerAula(fd);
     const horario = leerHorario(fd);
     const hoyStr = hoy();
@@ -249,9 +270,11 @@ export async function crearAsignacion(
       text: `WITH nueva AS (
                INSERT INTO asignaciones
                  (tipo, area_id, materia_id, actividad, comision, docente, observaciones,
-                  aula_id, dia_semana, fecha_inicio, fecha_fin, hora_inicio, hora_fin, publica)
+                  aula_id, dia_semana, fecha_inicio, fecha_fin, hora_inicio, hora_fin, publica,
+                  en_calendario, invitados)
                VALUES ($1, $2::int, $3::int, $4, $5, $6, $7, $8::int, $9::int,
-                       $10::date, $11::date, $12::time, $13::time, $15::boolean)
+                       $10::date, $11::date, $12::time, $13::time, $15::boolean,
+                       $16::boolean, $17)
                RETURNING id
              )
              INSERT INTO ocurrencias (asignacion_id, fecha, aula_id, hora_inicio, hora_fin)
@@ -261,7 +284,7 @@ export async function crearAsignacion(
       params: [
         tipo, d.areaId, d.materiaId, d.actividad, d.comision, d.docente, d.observaciones,
         aula.id, p.dia, p.desde, p.hasta, horario.inicio, horario.fin, JSON.stringify(p.fechas),
-        d.publica,
+        d.publica, cal.enCalendario, cal.invitados,
       ],
     }));
 
@@ -294,6 +317,9 @@ export async function crearAsignacion(
       });
     }
 
+    // La reserva ya quedó: si Google falla, se avisa y se puede reintentar.
+    const atencion = cal.enCalendario ? await sincronizar(creadas[0].id) : null;
+
     avisarCambio();
 
     const mensaje =
@@ -303,7 +329,8 @@ export async function crearAsignacion(
     return {
       ok: true,
       envio,
-      mensaje,
+      mensaje: cal.enCalendario && !atencion ? `${mensaje} Se creó el evento en el calendario de la facultad.` : mensaje,
+      atencion: atencion ?? undefined,
       creadas,
       detalles: salteadas.length > 0 ? ["No se cargaron por feriado:", ...salteadas] : undefined,
     };
@@ -316,7 +343,12 @@ export async function crearAsignacion(
 /* Cambios sobre lo ya cargado (vuelven a la pantalla con un aviso)        */
 /* ====================================================================== */
 
-type Salida = string | { mensaje: string; destino: string };
+type Salida = string | { mensaje: string; destino?: string; atencion?: string | null };
+
+/** El mensaje de una acción, con el aviso de Google Calendar si lo hubo. */
+function conCalendario(mensaje: string, atencion: string | null): Salida {
+  return atencion ? { mensaje, atencion } : mensaje;
+}
 
 async function ejecutar(
   fd: FormData,
@@ -332,7 +364,9 @@ async function ejecutar(
     destino =
       typeof salida === "string"
         ? conAviso(volver, salida, "ok")
-        : conAviso(salida.destino, salida.mensaje, "ok");
+        : salida.atencion
+          ? conAviso(salida.destino ?? volver, `${salida.mensaje} ${salida.atencion}`, "atencion")
+          : conAviso(salida.destino ?? volver, salida.mensaje, "ok");
     avisarCambio();
   } catch (error) {
     destino = conAviso(volver, mensajeDeError(error), "error");
@@ -395,7 +429,10 @@ export async function cancelarFecha(fd: FormData): Promise<void> {
       areaId: o.area_id,
       detalle: `Suspendió la fecha del ${fechaLarga(o.fecha, true)} de ${nombreParaRegistro(o)}${motivo ? ` (motivo: ${motivo})` : ""}.`,
     });
-    return `Se suspendió la fecha del ${fechaLarga(o.fecha)}. El aula quedó libre en ese horario.`;
+    return conCalendario(
+      `Se suspendió la fecha del ${fechaLarga(o.fecha)}. El aula quedó libre en ese horario.`,
+      await sincronizar(o.asignacion_id)
+    );
   });
 }
 
@@ -424,7 +461,7 @@ export async function reactivarFecha(fd: FormData): Promise<void> {
       areaId: o.area_id,
       detalle: `Reactivó la fecha del ${fechaLarga(o.fecha, true)} de ${nombreParaRegistro(o)}.`,
     });
-    return `Se reactivó la fecha del ${fechaLarga(o.fecha)}.`;
+    return conCalendario(`Se reactivó la fecha del ${fechaLarga(o.fecha)}.`, await sincronizar(o.asignacion_id));
   });
 }
 
@@ -470,12 +507,18 @@ export async function moverFecha(fd: FormData): Promise<void> {
         `de ${o.aula}, ${o.hora_inicio}–${o.hora_fin}${o.estado === "cancelada" ? " (suspendida)" : ""} ` +
         `a ${aula.nombre}, ${horario.inicio}–${horario.fin}.`,
     });
-    return `Listo: el ${fechaLarga(o.fecha)} se usa ${aula.nombre}, de ${horario.inicio} a ${horario.fin}.`;
+    return conCalendario(
+      `Listo: el ${fechaLarga(o.fecha)} se usa ${aula.nombre}, de ${horario.inicio} a ${horario.fin}.`,
+      await sincronizar(o.asignacion_id)
+    );
   });
 }
 
 type FilaAsignacion = {
   id: number;
+  tipo: "especifica" | "recurrente";
+  en_calendario: boolean;
+  invitados: string | null;
   area_id: number;
   area: string;
   materia_id: number | null;
@@ -495,7 +538,7 @@ type FilaAsignacion = {
 /** Una asignación, si existe y la cuenta puede tocarla. */
 async function leerAsignacion(id: number | null, u: Usuario): Promise<FilaAsignacion> {
   const [fila] = (await sql`
-    SELECT a.id, a.area_id, ar.nombre AS area, a.materia_id, m.nombre AS materia,
+    SELECT a.id, a.tipo, a.en_calendario, a.invitados, a.area_id, ar.nombre AS area, a.materia_id, m.nombre AS materia,
            a.actividad, a.comision, a.docente, a.observaciones, a.aula_id, au.nombre AS aula,
            COALESCE(a.publica, ar.tipo = 'carrera') AS publica,
            to_char(a.hora_inicio, 'HH24:MI') AS hora_inicio,
@@ -524,6 +567,7 @@ export async function editarAsignacion(fd: FormData): Promise<void> {
 
     // También tiene que poder la carrera o el área de destino.
     const d = await leerDescripcion(fd, u);
+    const cal = leerCalendario(fd, actual.tipo);
     const aula = await leerAula(fd);
     const horario = leerHorario(fd);
     const hoyStr = hoy();
@@ -541,11 +585,15 @@ export async function editarAsignacion(fd: FormData): Promise<void> {
                   SET area_id = $2::int, materia_id = $3::int, actividad = $4, comision = $5,
                       docente = $6, observaciones = $7, aula_id = $8::int,
                       hora_inicio = $9::time, hora_fin = $10::time,
-                      publica = COALESCE($11::boolean, publica), updated_at = NOW()
+                      publica = COALESCE($11::boolean, publica),
+                      en_calendario = CASE WHEN $12::boolean THEN $13::boolean ELSE en_calendario END,
+                      invitados = CASE WHEN $12::boolean THEN $14 ELSE invitados END,
+                      updated_at = NOW()
                 WHERE id = $1::int`,
         params: [
           actual.id, d.areaId, d.materiaId, d.actividad, d.comision, d.docente,
           d.observaciones, aula.id, horario.inicio, horario.fin, d.publica,
+          cal !== null, cal?.enCalendario ?? false, cal?.invitados ?? null,
         ],
       },
     ];
@@ -598,6 +646,12 @@ export async function editarAsignacion(fd: FormData): Promise<void> {
     if (horario.inicio !== actual.hora_inicio || horario.fin !== actual.hora_fin) {
       cambios.push(`horario: ${actual.hora_inicio}–${actual.hora_fin} → ${horario.inicio}–${horario.fin}`);
     }
+    if (cal && cal.enCalendario !== actual.en_calendario) {
+      cambios.push(cal.enCalendario ? "con evento en el calendario de la facultad" : "sin evento en el calendario");
+    }
+    if (cal && (cal.invitados ?? null) !== (actual.invitados ?? null)) {
+      cambios.push(`invitados: ${actual.invitados ?? "—"} → ${cal.invitados ?? "—"}`);
+    }
     if (cambiaLugar) cambios.push(`aula y horario aplicados a ${afectadas} fecha(s) desde el ${fechaLarga(desde, true)}`);
 
     await registrar(u, {
@@ -611,10 +665,14 @@ export async function editarAsignacion(fd: FormData): Promise<void> {
           : `Guardó ${nombreParaRegistro(actual)} sin cambios.`,
     });
 
-    if (!cambiaLugar) return "Se guardaron los cambios.";
-    return afectadas > 0
-      ? `Se guardaron los cambios. Aula y horario nuevos en ${afectadas} fecha(s) desde el ${fechaLarga(desde)}.`
-      : "Se guardaron los datos, pero no quedaba ninguna fecha por delante a la que cambiarle el aula o el horario.";
+    const atencion = await sincronizar(actual.id);
+    if (!cambiaLugar) return conCalendario("Se guardaron los cambios.", atencion);
+    return conCalendario(
+      afectadas > 0
+        ? `Se guardaron los cambios. Aula y horario nuevos en ${afectadas} fecha(s) desde el ${fechaLarga(desde)}.`
+        : "Se guardaron los datos, pero no quedaba ninguna fecha por delante a la que cambiarle el aula o el horario.",
+      atencion
+    );
   });
 }
 
@@ -624,6 +682,7 @@ export async function eliminarAsignacion(fd: FormData): Promise<void> {
     if (fd.get("confirmar") !== "si") {
       throw new Aviso("Para eliminar, marcá la casilla de confirmación.");
     }
+    const evento = await eventoDe(actual.id);
     const filas = await sql`DELETE FROM asignaciones WHERE id = ${actual.id} RETURNING id`;
     if (filas.length === 0) throw new Aviso("Esa asignación ya no existe.");
     await registrar(u, {
@@ -634,8 +693,21 @@ export async function eliminarAsignacion(fd: FormData): Promise<void> {
       detalle: `Eliminó ${nombreParaRegistro(actual)} de ${actual.area} (${actual.aula}, ${actual.hora_inicio}–${actual.hora_fin}), con sus ${actual.total} fecha(s).`,
     });
     return {
-      mensaje: "Se eliminó la asignación con todas sus fechas. Las aulas quedaron libres.",
+      mensaje: evento
+        ? "Se eliminó la asignación y su evento del calendario. El aula quedó libre."
+        : "Se eliminó la asignación con todas sus fechas. Las aulas quedaron libres.",
       destino: "/agenda?vista=lista",
+      atencion: evento ? await borrarEventoSuelto(evento) : null,
     };
+  });
+}
+
+/** Vuelve a intentar dejar el evento del calendario como tiene que estar. */
+export async function reintentarCalendario(fd: FormData): Promise<void> {
+  await ejecutar(fd, "/agenda", async (u) => {
+    const actual = await leerAsignacion(entero(fd, "asignacion_id"), u);
+    const atencion = await sincronizar(actual.id);
+    if (atencion) throw new Aviso(atencion);
+    return "Listo: el evento del calendario quedó al día.";
   });
 }

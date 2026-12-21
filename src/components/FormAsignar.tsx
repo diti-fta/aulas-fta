@@ -7,6 +7,7 @@ import { crearAsignacion, type ResultadoAsignar } from "@/app/acciones";
 import { DIAS_CORTOS, DIAS, fechasDelDia, esFecha } from "@/lib/fechas";
 import { botonPrimario, campo, etiqueta, tarjeta } from "@/components/ui";
 import { CasillaPublica } from "@/components/CasillaPublica";
+import { CamposCalendario } from "@/components/CamposCalendario";
 
 type AreaOpcion = { id: number; nombre: string; tipo: "carrera" | "secretaria" };
 type MateriaOpcion = { id: number; area_id: number; nombre: string; anio: number | null };
@@ -31,12 +32,15 @@ export function FormAsignar({
   aulas,
   hoy,
   inicial,
+  calendario,
 }: {
   areas: AreaOpcion[];
   materias: MateriaOpcion[];
   aulas: AulaOpcion[];
   hoy: string;
   inicial: ValoresIniciales;
+  /** El calendario de la facultad, si Google Calendar está conectado. */
+  calendario: string | null;
 }) {
   const [resultado, accion, enviando] = useActionState<ResultadoAsignar, FormData>(crearAsignacion, null);
 
@@ -454,6 +458,8 @@ export function FormAsignar({
               />
             </div>
           </div>
+
+          {tipo === "especifica" && calendario && <CamposCalendario calendario={calendario} />}
         </section>
       </div>
 
@@ -500,6 +506,12 @@ function PanelResultado({ resultado }: { resultado: NonNullable<ResultadoAsignar
             </li>
           ))}
         </ul>
+      )}
+      {resultado.atencion && (
+        <p className="mt-2 flex items-start gap-2 rounded-lg bg-amber-100 px-3 py-2 text-amber-950 dark:bg-amber-900/50 dark:text-amber-50">
+          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
+          {resultado.atencion} Se puede reintentar desde el detalle de la reserva.
+        </p>
       )}
       {resultado.detalles && resultado.detalles.length > 0 && (
         <ul className="mt-2 space-y-0.5 pl-6 text-xs opacity-90">

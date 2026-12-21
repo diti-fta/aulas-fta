@@ -8,7 +8,7 @@
  * Al cambiar estas sentencias hay que subir SCHEMA_VERSION: si no, la
  * migración no llega a las bases que ya existen.
  */
-export const SCHEMA_VERSION = 4;
+export const SCHEMA_VERSION = 5;
 
 export const SCHEMA_STATEMENTS = [
   // Necesaria para que la base misma impida dos usos del mismo aula que se
@@ -187,6 +187,25 @@ export const SCHEMA_STATEMENTS = [
   // totales en Usuarios. Se borra al darle una provisoria, al descartarlo o
   // cuando la persona vuelve a entrar con su contraseña.
   `ALTER TABLE usuarios ADD COLUMN IF NOT EXISTS pidio_clave_at TIMESTAMPTZ`,
+
+  /* ---------- evento en Google Calendar (versión 5) ---------- */
+
+  // Las reservas de una sola fecha pueden tener su evento en el calendario
+  // compartido de la facultad. `en_calendario` es lo que se pidió; el evento
+  // se crea, se actualiza o se borra para que coincida con la reserva (la app
+  // manda: lo que se cambie a mano en Calendar se pisa al volver a guardar).
+  // `invitados` son correos separados por coma. `google_firma` resume lo que
+  // se mandó la última vez, para no reenviar invitaciones si nada cambió.
+  // `google_error` guarda el último problema, para avisar y reintentar.
+  // La conexión misma (cuenta, calendario elegido y el permiso cifrado) vive
+  // en app_config, con claves que empiezan con «google_».
+  `ALTER TABLE asignaciones ADD COLUMN IF NOT EXISTS en_calendario BOOLEAN NOT NULL DEFAULT FALSE`,
+  `ALTER TABLE asignaciones ADD COLUMN IF NOT EXISTS invitados TEXT`,
+  `ALTER TABLE asignaciones ADD COLUMN IF NOT EXISTS google_calendario TEXT`,
+  `ALTER TABLE asignaciones ADD COLUMN IF NOT EXISTS google_evento_id TEXT`,
+  `ALTER TABLE asignaciones ADD COLUMN IF NOT EXISTS google_evento_url TEXT`,
+  `ALTER TABLE asignaciones ADD COLUMN IF NOT EXISTS google_firma TEXT`,
+  `ALTER TABLE asignaciones ADD COLUMN IF NOT EXISTS google_error TEXT`,
 
   /* ---------- datos iniciales (solo si la tabla está vacía) ---------- */
 

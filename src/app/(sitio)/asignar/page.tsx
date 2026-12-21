@@ -6,6 +6,7 @@ import { esFecha, esHora, hoy } from "@/lib/fechas";
 import { EnlaceClases } from "@/components/EnlaceClases";
 import { FormAsignar, type ValoresIniciales } from "@/components/FormAsignar";
 import { FormIngreso } from "@/components/FormIngreso";
+import { calendarioListo } from "@/lib/google";
 import { tarjeta } from "@/components/ui";
 import { Contacto } from "@/components/Contacto";
 
@@ -61,10 +62,11 @@ export default async function Asignar({ searchParams }: { searchParams: Promise<
     );
   }
 
-  const [todasLasAreas, todasLasMaterias, aulas] = await Promise.all([
+  const [todasLasAreas, todasLasMaterias, aulas, calendario] = await Promise.all([
     listarAreas(true),
     listarMaterias(true),
     listarAulas(true),
+    calendarioListo(),
   ]);
   // Solo las carreras o áreas que la cuenta puede tocar.
   const areas = areasPermitidas(usuario, todasLasAreas);
@@ -85,6 +87,7 @@ export default async function Asignar({ searchParams }: { searchParams: Promise<
         aulas={aulas.map(({ id, nombre, capacidad, equipamiento }) => ({ id, nombre, capacidad, equipamiento }))}
         hoy={hoy()}
         inicial={valoresIniciales(params)}
+        calendario={calendario?.nombre ?? null}
       />
     </div>
   );

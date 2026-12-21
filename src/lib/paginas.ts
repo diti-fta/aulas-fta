@@ -16,6 +16,7 @@ export const SECCIONES: { href: string; texto: string; puede: (u: Usuario) => bo
   { href: "/admin/feriados", texto: "Feriados", puede: puedeAulasYFeriados },
   { href: "/admin/usuarios", texto: "Usuarios", puede: puedeCuentas },
   { href: "/admin/registro", texto: "Registro", puede: puedeVerRegistro },
+  { href: "/admin/google", texto: "Google Calendar", puede: puedeCuentas },
   { href: "/admin/cuenta", texto: "Mi cuenta", puede: () => true },
 ];
 

@@ -29,7 +29,8 @@ export function rutaSegura(valor: unknown, porDefecto: string): string {
     : porDefecto;
 }
 
-export function conAviso(ruta: string, mensaje: string, tipo: "ok" | "error"): string {
+/** «atencion»: se guardó, pero algo de afuera (Google Calendar) falló. */
+export function conAviso(ruta: string, mensaje: string, tipo: "ok" | "error" | "atencion"): string {
   const url = new URL(ruta, "http://local");
   url.searchParams.set("aviso", mensaje);
   url.searchParams.set("tipo", tipo);

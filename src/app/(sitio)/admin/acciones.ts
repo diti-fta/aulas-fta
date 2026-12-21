@@ -27,6 +27,7 @@ import { registrar } from "@/lib/registro";
 import { diaSemana, esFecha, fechaLarga, sumarDias } from "@/lib/fechas";
 import { Aviso, conAviso, entero, mensajeDeError, rutaSegura, texto } from "@/lib/formularios";
 import { CONTACTO_CORREO, CONTACTO_NOMBRE } from "@/lib/contacto";
+import { ErrorGoogle, conexion, desconectar, elegirCalendario, sincronizarVarias } from "@/lib/google";
 
 async function ejecutar(
   fd: FormData,
@@ -378,7 +379,7 @@ export async function crearFeriados(fd: FormData) {
       RETURNING id
     `) as { id: number }[];
 
-    const suspendidas = await sql`
+    const suspendidas = (await sql`
       UPDATE ocurrencias o
          SET estado = 'cancelada', feriado_id = f.id,
              motivo = 'Feriado: ' || f.nombre, updated_at = NOW()
@@ -386,8 +387,9 @@ export async function crearFeriados(fd: FormData) {
        WHERE f.id IN (SELECT (x)::int FROM jsonb_array_elements_text(${JSON.stringify(nuevos.map((n) => n.id))}::jsonb) AS x)
          AND o.fecha = f.fecha
          AND o.estado = 'activa'
-      RETURNING o.id
-    `;
+      RETURNING o.id, o.asignacion_id
+    `) as { id: number; asignacion_id: number }[];
+    const avisoCalendario = await sincronizarVarias(suspendidas.map((s) => s.asignacion_id));
 
     const cuantos =
       fechas.length === 1 ? `el feriado del ${fechaLarga(desde, true)}` : `${nuevos.length} día(s) de feriado`;
@@ -406,6 +408,7 @@ export async function crearFeriados(fd: FormData) {
       `Se cargó ${cuantos}.`,
       repetidos > 0 ? `${repetidos} fecha(s) ya estaban cargadas.` : "",
       suspendidas.length > 0 ? `Se suspendieron ${suspendidas.length} clase(s) que caían en esos días.` : "",
+      avisoCalendario ?? "",
     ]
       .filter(Boolean)
       .join(" ");
@@ -420,7 +423,7 @@ export async function eliminarFeriado(fd: FormData) {
   await ejecutar(fd, "/admin/feriados", async (u) => {
     exigir(puedeAulasYFeriados(u), SIN_PERMISO_AULAS);
     const id = entero(fd, "id");
-    const reactivadas = await sql`
+    const reactivadas = (await sql`
       UPDATE ocurrencias o
          SET estado = 'activa', motivo = NULL, feriado_id = NULL, updated_at = NOW()
        WHERE o.feriado_id = ${id}
@@ -429,8 +432,8 @@ export async function eliminarFeriado(fd: FormData) {
             WHERE x.aula_id = o.aula_id AND x.fecha = o.fecha AND x.estado = 'activa'
               AND x.hora_inicio < o.hora_fin AND x.hora_fin > o.hora_inicio
          )
-      RETURNING o.id
-    `;
+      RETURNING o.id, o.asignacion_id
+    `) as { id: number; asignacion_id: number }[];
     const borrado = (await sql`
       DELETE FROM feriados WHERE id = ${id}
       RETURNING to_char(fecha, 'YYYY-MM-DD') AS fecha, nombre
@@ -444,9 +447,12 @@ export async function eliminarFeriado(fd: FormData) {
         `Borró el feriado «${borrado[0].nombre}» del ${fechaLarga(borrado[0].fecha, true)}` +
         (reactivadas.length > 0 ? `. Volvieron ${reactivadas.length} clase(s) a la agenda.` : "."),
     });
-    return reactivadas.length > 0
-      ? `Se borró el feriado del ${fechaLarga(borrado[0].fecha)} y volvieron ${reactivadas.length} clase(s) a la agenda.`
-      : `Se borró el feriado del ${fechaLarga(borrado[0].fecha)}.`;
+    const avisoCalendario = await sincronizarVarias(reactivadas.map((r) => r.asignacion_id));
+    return (
+      (reactivadas.length > 0
+        ? `Se borró el feriado del ${fechaLarga(borrado[0].fecha)} y volvieron ${reactivadas.length} clase(s) a la agenda.`
+        : `Se borró el feriado del ${fechaLarga(borrado[0].fecha)}.`) + (avisoCalendario ? ` ${avisoCalendario}` : "")
+    );
   });
 }
 
@@ -680,5 +686,44 @@ export async function descartarPedidoClave(fd: FormData): Promise<void> {
       detalle: `Descartó el pedido de contraseña nueva de ${fila.nombre} (${fila.email}), sin cambiarle la contraseña.`,
     });
     return `Se descartó el pedido de ${fila.nombre}. Su contraseña sigue igual.`;
+  });
+}
+
+/* ---------- Google Calendar ---------- */
+
+const SIN_PERMISO_GOOGLE = "La conexión con Google Calendar solo la maneja la administración total.";
+
+export async function guardarCalendarioGoogle(fd: FormData) {
+  await ejecutar(fd, "/admin/google", async (u) => {
+    exigir(puedeCuentas(u), SIN_PERMISO_GOOGLE);
+    const id = texto(fd, "calendario");
+    if (!id) throw new Aviso("Elegí un calendario.");
+    try {
+      const elegido = await elegirCalendario(id);
+      await registrar(u, {
+        accion: "modificar",
+        objeto: "google",
+        detalle: `Eligió el calendario «${elegido.nombre}» para los eventos de las reservas.`,
+      });
+      return `Listo: los eventos nuevos van al calendario «${elegido.nombre}».`;
+    } catch (error) {
+      if (error instanceof ErrorGoogle) throw new Aviso(error.message);
+      throw error;
+    }
+  });
+}
+
+export async function desconectarGoogle(fd: FormData) {
+  await ejecutar(fd, "/admin/google", async (u) => {
+    exigir(puedeCuentas(u), SIN_PERMISO_GOOGLE);
+    if (fd.get("confirmar") !== "si") throw new Aviso("Para desconectar, marcá la casilla de confirmación.");
+    const antes = await conexion();
+    await desconectar();
+    await registrar(u, {
+      accion: "desconectar",
+      objeto: "google",
+      detalle: `Desconectó Google Calendar${antes.cuenta ? ` (cuenta ${antes.cuenta})` : ""}.`,
+    });
+    return "Se desconectó Google Calendar. Los eventos ya creados quedan en el calendario.";
   });
 }
