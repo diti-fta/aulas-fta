@@ -225,7 +225,7 @@ export async function canjearCodigo(codigo: string): Promise<void> {
   }
   if (!datos.refresh_token) {
     throw new ErrorGoogle(
-      "Google no entregó un permiso permanente. Quitá el acceso de «Aulas FTA» en myaccount.google.com/permissions y volvé a conectar."
+      `Google no entregó un permiso permanente. Quitá el acceso de «${NOMBRE}» en myaccount.google.com/permissions y volvé a conectar.`
     );
   }
   const concedidos = (datos.scope ?? "").split(" ");
