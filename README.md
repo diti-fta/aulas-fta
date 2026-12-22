@@ -1,4 +1,6 @@
-# Aulas FTA
+# PUERTA
+
+Plataforma Unificada de Espacios, Reservas, Trazabilidad y Aulas de la Facultad de Turismo y Ambiente (UPC). Hecho en DITI.
 
 Asignación y consulta de aulas de la Facultad de Turismo y Ambiente (Universidad
 Provincial de Córdoba). Reemplaza al prototipo hecho en Create Anything (agosto

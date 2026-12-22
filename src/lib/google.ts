@@ -1,6 +1,7 @@
 import { headers } from "next/headers";
 import { sql } from "@/lib/db";
 import { ensureSchema } from "@/lib/schema";
+import { NOMBRE } from "@/lib/marca";
 import { ZONA } from "@/lib/fechas";
 import { titulo } from "@/lib/datos";
 
@@ -413,7 +414,7 @@ function armarEvento(e: Estado, base: string) {
     e.docente ? `Docente o responsable: ${e.docente}` : null,
     e.observaciones ? `Observaciones: ${e.observaciones}` : null,
     "",
-    `Reserva en Aulas FTA: ${enlace}`,
+    `Reserva en ${NOMBRE}: ${enlace}`,
     "Los cambios se hacen en la app, no acá: lo que se cambie en el calendario se pierde al volver a guardar la reserva.",
   ]
     .filter((x) => x !== null)
@@ -429,7 +430,7 @@ function armarEvento(e: Estado, base: string) {
     guestsCanModify: false,
     guestsCanInviteOthers: false,
     status: "confirmed",
-    source: { title: "Aulas FTA", url: enlace },
+    source: { title: NOMBRE, url: enlace },
     extendedProperties: { private: { aulasFta: String(e.id) } },
   };
 }

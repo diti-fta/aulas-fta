@@ -6,6 +6,8 @@ import { pedidosDeClavePendientes } from "@/lib/usuarios";
 import { salir } from "@/app/acciones";
 import { BotonTema } from "@/components/BotonTema";
 import { Pestanas } from "@/components/Pestanas";
+import { PiePagina } from "@/components/PiePagina";
+import { NOMBRE, NOMBRE_COMPLETO } from "@/lib/marca";
 
 const icono =
   "inline-flex items-center gap-1.5 rounded-lg p-2 text-sm text-zinc-500 transition hover:bg-zinc-100 hover:text-zinc-900 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-zinc-100";
@@ -27,7 +29,9 @@ export default async function SitioLayout({ children }: { children: React.ReactN
                 <Building2 className="h-5 w-5" />
               </span>
               <span className="min-w-0 leading-tight">
-                <span className="block text-sm font-semibold">Aulas FTA</span>
+                <span className="block text-sm font-semibold tracking-wide" title={NOMBRE_COMPLETO}>
+                  {NOMBRE}
+                </span>
                 <span className="block truncate text-xs text-zinc-500 dark:text-zinc-400">
                   Facultad de Turismo y Ambiente · UPC
                 </span>
@@ -111,9 +115,7 @@ export default async function SitioLayout({ children }: { children: React.ReactN
         {children}
       </main>
 
-      <footer className="border-t border-zinc-200 py-4 text-center text-xs text-zinc-500 dark:border-zinc-800 dark:text-zinc-500">
-        Facultad de Turismo y Ambiente — Universidad Provincial de Córdoba
-      </footer>
+      <PiePagina />
     </div>
   );
 }

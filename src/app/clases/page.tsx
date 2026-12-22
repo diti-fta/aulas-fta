@@ -30,6 +30,8 @@ import {
   textoDeAnios,
 } from "@/lib/clases";
 import { BotonTema } from "@/components/BotonTema";
+import { PiePagina } from "@/components/PiePagina";
+import { NOMBRE, NOMBRE_COMPLETO } from "@/lib/marca";
 import { SelectQueEnvia } from "@/components/EnvioAutomatico";
 import { BotonCompartir, FormularioConsulta, RecordarFiltros } from "@/components/Clases";
 import { botonPrimario, botonSecundario, campo, etiqueta } from "@/components/ui";
@@ -197,7 +199,9 @@ export default async function Clases({ searchParams }: { searchParams: Promise<P
               <Building2 className="h-5 w-5" />
             </span>
             <span className="min-w-0 leading-tight">
-              <span className="block text-sm font-semibold">Aulas FTA</span>
+              <span className="block text-sm font-semibold tracking-wide" title={NOMBRE_COMPLETO}>
+                {NOMBRE}
+              </span>
               <span className="block truncate text-xs text-zinc-500 dark:text-zinc-400">
                 Facultad de Turismo y Ambiente · UPC
               </span>
@@ -367,7 +371,7 @@ export default async function Clases({ searchParams }: { searchParams: Promise<P
           {carrera && (
             <BotonCompartir
               ruta={enlace({ carrera: slug, anio: anio ? String(anio) : undefined })}
-              titulo={`Clases de ${nombreCorto(carrera.nombre)}${anio ? `, ${anio}° año` : ""} · Aulas FTA`}
+              titulo={`Clases de ${nombreCorto(carrera.nombre)}${anio ? `, ${anio}° año` : ""} · ${NOMBRE}`}
             />
           )}
         </div>
@@ -398,9 +402,7 @@ export default async function Clases({ searchParams }: { searchParams: Promise<P
         )}
       </main>
 
-      <footer className="border-t border-zinc-200 py-4 text-center text-xs text-zinc-500 dark:border-zinc-800 dark:text-zinc-500">
-        Facultad de Turismo y Ambiente — Universidad Provincial de Córdoba
-      </footer>
+      <PiePagina />
     </div>
   );
 }

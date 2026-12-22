@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { Inter } from "next/font/google";
 import "./globals.css";
+import { NOMBRE, NOMBRE_COMPLETO } from "@/lib/marca";
 
 const inter = Inter({
   subsets: ["latin"],
@@ -10,12 +11,12 @@ const inter = Inter({
 
 export const metadata: Metadata = {
   title: {
-    default: "Aulas FTA",
-    template: "%s · Aulas FTA",
+    default: `${NOMBRE} · Facultad de Turismo y Ambiente`,
+    template: `%s · ${NOMBRE}`,
   },
   description:
-    "Asignación y consulta de aulas de la Facultad de Turismo y Ambiente (Universidad Provincial de Córdoba).",
-  applicationName: "Aulas FTA",
+    `${NOMBRE}: ${NOMBRE_COMPLETO}. Asignación y consulta de aulas de la Facultad de Turismo y Ambiente (Universidad Provincial de Córdoba).`,
+  applicationName: NOMBRE,
 };
 
 export const viewport: Viewport = {
