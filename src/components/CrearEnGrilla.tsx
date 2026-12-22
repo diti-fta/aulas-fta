@@ -38,6 +38,8 @@ import {
 } from "@/lib/fechas";
 import { botonPrimario, botonSecundario, campo, etiqueta } from "@/components/ui";
 import { CasillaPublica } from "@/components/CasillaPublica";
+import { CamposCalendario } from "@/components/CamposCalendario";
+import type { Persona } from "@/components/CampoInvitados";
 
 type AreaOpcion = { id: number; nombre: string; tipo: "carrera" | "secretaria" };
 type MateriaOpcion = { id: number; area_id: number; nombre: string; anio: number | null };
@@ -67,11 +69,16 @@ export function ProveedorCreacion({
   areas,
   materias,
   hoy,
+  calendario,
+  personas,
   children,
 }: {
   areas: AreaOpcion[];
   materias: MateriaOpcion[];
   hoy: string;
+  /** El calendario de la facultad, si Google Calendar está conectado. */
+  calendario: string | null;
+  personas: Persona[];
   children: React.ReactNode;
 }) {
   const [pedido, setPedido] = useState<(Pedido & { n: number }) | null>(null);
@@ -85,7 +92,8 @@ export function ProveedorCreacion({
 
   useEffect(() => {
     if (!listo) return;
-    const t = setTimeout(() => setListo(null), 8000);
+    // Con un aviso de Google, más tiempo para leerlo.
+    const t = setTimeout(() => setListo(null), listo.atencion ? 20000 : 8000);
     return () => clearTimeout(t);
   }, [listo]);
 
@@ -99,6 +107,8 @@ export function ProveedorCreacion({
           areas={areas}
           materias={materias}
           hoy={hoy}
+          calendario={calendario}
+          personas={personas}
           onCerrar={() => setPedido(null)}
           onListo={(r) => {
             setPedido(null);
@@ -119,6 +129,12 @@ export function ProveedorCreacion({
                 {d}
               </p>
             ))}
+            {listo.atencion && (
+              <p className="mt-1 flex items-start gap-1.5 rounded-md bg-amber-100 px-2 py-1 text-xs text-amber-950 dark:bg-amber-950 dark:text-amber-100">
+                <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                <span>{listo.atencion} Se puede reintentar desde el detalle de la reserva.</span>
+              </p>
+            )}
             {listo.creadas?.[0] && (
               <Link href={`/asignaciones/${listo.creadas[0].id}`} className="mt-1 inline-block text-xs underline underline-offset-2">
                 Ver la asignación
@@ -332,6 +348,8 @@ function DialogoNueva({
   areas,
   materias,
   hoy,
+  calendario,
+  personas,
   onCerrar,
   onListo,
 }: {
@@ -339,6 +357,8 @@ function DialogoNueva({
   areas: AreaOpcion[];
   materias: MateriaOpcion[];
   hoy: string;
+  calendario: string | null;
+  personas: Persona[];
   onCerrar: () => void;
   onListo: (r: NonNullable<ResultadoAsignar>) => void;
 }) {
@@ -563,6 +583,9 @@ function DialogoNueva({
         </div>
 
         <CasillaPublica marcada={publicaElegida ?? area?.tipo !== "secretaria"} alCambiar={setPublicaElegida} />
+
+        {/* Como en «Asignar aula»: el evento, solo para una fecha suelta. */}
+        {!serie && calendario && <CamposCalendario calendario={calendario} personas={personas} idBase="n-cal" />}
 
         {resultado && !resultado.ok && (
           <div role="alert" className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-950 dark:border-red-900 dark:bg-red-950/50 dark:text-red-50">

@@ -31,6 +31,8 @@ import {
 import { Aviso } from "@/components/Aviso";
 import { GrillaDia, GrillaEdificio, GrillaSemana, Referencias } from "@/components/Grillas";
 import { ProveedorCreacion } from "@/components/CrearEnGrilla";
+import { calendarioListo } from "@/lib/google";
+import { personasParaInvitar } from "@/lib/usuarios";
 import { SelectQueEnvia } from "@/components/EnvioAutomatico";
 import { botonSecundario, botonChico, campo, etiqueta, tarjeta } from "@/components/ui";
 
@@ -57,9 +59,10 @@ export default async function Agenda({ searchParams }: { searchParams: Promise<P
   const usuario = await usuarioActual();
   const conSesion = usuario !== null;
   const admin = puedeCargarClases(usuario);
-  const [todasLasAreas, todasLasMaterias] = admin
-    ? await Promise.all([listarAreas(true), listarMaterias(true)])
-    : [[], []];
+  const [todasLasAreas, todasLasMaterias, calendario] = admin
+    ? await Promise.all([listarAreas(true), listarMaterias(true), calendarioListo()])
+    : [[], [], null];
+  const personas = calendario ? await personasParaInvitar() : [];
   const areasActivas = areasPermitidas(usuario, todasLasAreas);
   const materias = todasLasMaterias.filter((m) => puedeArea(usuario, m.area_id));
 
@@ -121,6 +124,8 @@ export default async function Agenda({ searchParams }: { searchParams: Promise<P
           areas={areasActivas.map(({ id, nombre, tipo }) => ({ id, nombre, tipo }))}
           materias={materias.map(({ id, area_id, nombre, anio }) => ({ id, area_id, nombre, anio }))}
           hoy={hoyStr}
+          calendario={calendario?.nombre ?? null}
+          personas={personas}
         >
           {contenido}
         </ProveedorCreacion>

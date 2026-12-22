@@ -7,6 +7,7 @@ import { EnlaceClases } from "@/components/EnlaceClases";
 import { FormAsignar, type ValoresIniciales } from "@/components/FormAsignar";
 import { FormIngreso } from "@/components/FormIngreso";
 import { calendarioListo } from "@/lib/google";
+import { personasParaInvitar } from "@/lib/usuarios";
 import { tarjeta } from "@/components/ui";
 import { Contacto } from "@/components/Contacto";
 
@@ -68,6 +69,7 @@ export default async function Asignar({ searchParams }: { searchParams: Promise<
     listarAulas(true),
     calendarioListo(),
   ]);
+  const personas = calendario ? await personasParaInvitar() : [];
   // Solo las carreras o áreas que la cuenta puede tocar.
   const areas = areasPermitidas(usuario, todasLasAreas);
   const materias = todasLasMaterias.filter((m) => puedeArea(usuario, m.area_id));
@@ -88,6 +90,7 @@ export default async function Asignar({ searchParams }: { searchParams: Promise<
         hoy={hoy()}
         inicial={valoresIniciales(params)}
         calendario={calendario?.nombre ?? null}
+        personas={personas}
       />
     </div>
   );

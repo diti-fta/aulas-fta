@@ -44,3 +44,13 @@ export async function pedidosDeClavePendientes(): Promise<number> {
   `) as { n: number }[];
   return fila?.n ?? 0;
 }
+
+export type PersonaInvitable = { nombre: string; email: string };
+
+/** Las cuentas activas, para sugerirlas como invitados de un evento. */
+export async function personasParaInvitar(): Promise<PersonaInvitable[]> {
+  await ensureSchema();
+  return (await sql`
+    SELECT nombre, LOWER(email) AS email FROM usuarios WHERE activo ORDER BY nombre
+  `) as PersonaInvitable[];
+}

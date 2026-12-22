@@ -23,6 +23,7 @@ import {
   reintentarCalendario,
 } from "@/app/acciones";
 import { calendarioDeAsignacion, calendarioListo } from "@/lib/google";
+import { personasParaInvitar } from "@/lib/usuarios";
 import { CamposCalendario } from "@/components/CamposCalendario";
 import { Aviso } from "@/components/Aviso";
 import {
@@ -73,6 +74,7 @@ export default async function DetalleAsignacion({
   ]);
   // La casilla aparece si hay calendario conectado, o si la reserva ya tenía evento.
   const nombreCalendario = calendario?.nombre ?? (cal?.en_calendario || cal?.url ? "el calendario de la facultad" : null);
+  const personas = admin && a.tipo === "especifica" && nombreCalendario ? await personasParaInvitar() : [];
   const areas = areasPermitidas(usuario, todasLasAreas);
   const materias = todasLasMaterias.filter((m) => puedeArea(usuario, m.area_id));
 
@@ -238,6 +240,7 @@ export default async function DetalleAsignacion({
                       marcada={cal?.en_calendario ?? false}
                       invitados={cal?.invitados.join(", ") ?? ""}
                       idBase="e-cal"
+                      personas={personas}
                     />
                   </div>
                 )}

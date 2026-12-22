@@ -4,6 +4,7 @@ import Link from "next/link";
 import { startTransition, useActionState, useEffect, useMemo, useRef, useState } from "react";
 import { AlertTriangle, CalendarRange, CheckCircle2, CalendarDays, Search } from "lucide-react";
 import { crearAsignacion, type ResultadoAsignar } from "@/app/acciones";
+import type { Persona } from "@/components/CampoInvitados";
 import { DIAS_CORTOS, DIAS, fechasDelDia, esFecha } from "@/lib/fechas";
 import { botonPrimario, campo, etiqueta, tarjeta } from "@/components/ui";
 import { CasillaPublica } from "@/components/CasillaPublica";
@@ -33,6 +34,7 @@ export function FormAsignar({
   hoy,
   inicial,
   calendario,
+  personas,
 }: {
   areas: AreaOpcion[];
   materias: MateriaOpcion[];
@@ -41,6 +43,8 @@ export function FormAsignar({
   inicial: ValoresIniciales;
   /** El calendario de la facultad, si Google Calendar está conectado. */
   calendario: string | null;
+  /** Las cuentas de la app, para sugerirlas como invitados. */
+  personas: Persona[];
 }) {
   const [resultado, accion, enviando] = useActionState<ResultadoAsignar, FormData>(crearAsignacion, null);
 
@@ -459,7 +463,7 @@ export function FormAsignar({
             </div>
           </div>
 
-          {tipo === "especifica" && calendario && <CamposCalendario calendario={calendario} />}
+          {tipo === "especifica" && calendario && <CamposCalendario calendario={calendario} personas={personas} />}
         </section>
       </div>
 

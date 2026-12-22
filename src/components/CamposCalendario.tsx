@@ -2,7 +2,8 @@
 
 import { useState } from "react";
 import { CalendarPlus } from "lucide-react";
-import { campo, etiqueta } from "@/components/ui";
+import { etiqueta } from "@/components/ui";
+import { CampoInvitados, separarCorreos, type Persona } from "@/components/CampoInvitados";
 
 /**
  * «Crear evento en el calendario de la facultad» + «Invitados», para las
@@ -14,15 +15,18 @@ export function CamposCalendario({
   marcada = false,
   invitados = "",
   idBase = "cal",
+  personas = [],
 }: {
   /** Nombre del calendario elegido en Administración. */
   calendario: string;
   marcada?: boolean;
   invitados?: string;
   idBase?: string;
+  /** Las cuentas de la app, para sugerirlas como invitados. */
+  personas?: Persona[];
 }) {
   const [crear, setCrear] = useState(marcada);
-  const [lista, setLista] = useState(invitados);
+  const [lista, setLista] = useState(() => separarCorreos(invitados));
   return (
     <div className="space-y-3 rounded-lg border border-zinc-200 p-3 dark:border-zinc-800">
       <input type="hidden" name="calendario_enviado" value="1" />
@@ -51,20 +55,12 @@ export function CamposCalendario({
           <label htmlFor={`${idBase}-invitados`} className={etiqueta}>
             Invitados (opcional)
           </label>
-          <textarea
-            id={`${idBase}-invitados`}
-            name="invitados"
-            rows={2}
-            value={lista}
-            onChange={(e) => setLista(e.target.value)}
-            placeholder="correo@upc.edu.ar, otra.persona@gmail.com"
-            className={campo}
-          />
-          <p className="mt-1 text-xs text-zinc-500 dark:text-zinc-400">Correos separados por coma.</p>
+          <CampoInvitados id={`${idBase}-invitados`} valor={lista} alCambiar={setLista} personas={personas} />
+          <p className="mt-1 text-xs text-zinc-500 dark:text-zinc-400">Escribí un nombre para buscar entre las cuentas de la app, o cualquier correo.</p>
         </div>
       ) : (
         // Sin la casilla, los invitados escritos no se pierden.
-        <input type="hidden" name="invitados" value={lista} />
+        <input type="hidden" name="invitados" value={lista.join(", ")} />
       )}
     </div>
   );
