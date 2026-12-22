@@ -29,11 +29,9 @@ export default async function SitioLayout({ children }: { children: React.ReactN
                 <Building2 className="h-5 w-5" />
               </span>
               <span className="min-w-0 leading-tight">
-                <span className="block text-sm font-semibold tracking-wide" title={NOMBRE_COMPLETO}>
-                  {NOMBRE}
-                </span>
-                <span className="block truncate text-xs text-zinc-500 dark:text-zinc-400">
-                  Facultad de Turismo y Ambiente · UPC
+                <span className="block text-sm font-semibold tracking-wide">{NOMBRE}</span>
+                <span className="block text-[11px] leading-tight text-zinc-500 dark:text-zinc-400">
+                  {NOMBRE_COMPLETO}
                 </span>
               </span>
             </Link>
