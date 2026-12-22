@@ -45,7 +45,10 @@ const CLAVES = {
 
 export function credenciales(): { id: string; secreto: string } | null {
   const id = process.env.GOOGLE_CLIENT_ID?.trim();
-  const secreto = process.env.GOOGLE_CLIENT_SECRET?.trim();
+  const crudo = process.env.GOOGLE_CLIENT_SECRET?.trim();
+  // Si al pegarlo quedaron comillas o un pedazo del JSON que baja Google,
+  // se usa solo el secreto en sí.
+  const secreto = crudo?.match(/GOCSPX-[A-Za-z0-9_-]+/)?.[0] ?? crudo;
   return id && secreto ? { id, secreto } : null;
 }
 
@@ -212,6 +215,11 @@ export async function canjearCodigo(codigo: string): Promise<void> {
     error?: string;
   };
   if (!r.ok || !datos.access_token) {
+    if (datos.error === "invalid_client") {
+      throw new ErrorGoogle(
+        "Google no reconoce el par cliente y secreto. Revisá en Vercel que GOOGLE_CLIENT_SECRET sea el del cliente «Aulas FTA (web)» (empieza con GOCSPX-) y volvé a desplegar."
+      );
+    }
     throw new ErrorGoogle(`Google no aceptó el permiso (${datos.error ?? r.status}).`);
   }
   if (!datos.refresh_token) {
