@@ -27,6 +27,8 @@ import { titulo } from "@/lib/datos";
 export const ALCANCES = [
   "https://www.googleapis.com/auth/calendar.events",
   "https://www.googleapis.com/auth/calendar.calendarlist.readonly",
+  // Para las copias de seguridad: solo archivos creados por la app.
+  "https://www.googleapis.com/auth/drive.file",
 ];
 
 const API = "https://www.googleapis.com/calendar/v3";
@@ -243,17 +245,22 @@ export async function canjearCodigo(codigo: string): Promise<void> {
     .then((x) => (x.ok ? (x.json() as Promise<{ id?: string }>) : {}))
     .catch(() => ({}));
 
+  const cuenta = yo.id ?? "cuenta de Google";
+  const anterior = (await leerConfig()).get(CLAVES.cuenta);
   await guardar(CLAVES.token, await cifrar(datos.refresh_token));
-  await guardar(CLAVES.cuenta, yo.id ?? "cuenta de Google");
-  // Un permiso nuevo puede ser de otra cuenta: se vuelve a elegir el calendario.
-  await sql`DELETE FROM app_config WHERE key IN (${CLAVES.calendario}, ${CLAVES.nombre})`;
+  await guardar(CLAVES.cuenta, cuenta);
+  await guardar("google_drive", "si");
+  // Si es otra cuenta, hay que volver a elegir el calendario.
+  if (anterior !== cuenta) {
+    await sql`DELETE FROM app_config WHERE key IN (${CLAVES.calendario}, ${CLAVES.nombre})`;
+  }
   accesoEnMemoria = { token: datos.access_token, vence: Date.now() + (datos.expires_in ?? 3600) * 1000 };
 }
 
 /** El permiso de una hora, guardado en memoria mientras dure la función. */
 let accesoEnMemoria: { token: string; vence: number } | null = null;
 
-async function acceso(): Promise<string> {
+export async function acceso(): Promise<string> {
   if (accesoEnMemoria && accesoEnMemoria.vence > Date.now() + 60_000) return accesoEnMemoria.token;
   const cred = credenciales();
   if (!cred) throw new ErrorGoogle("Faltan GOOGLE_CLIENT_ID y GOOGLE_CLIENT_SECRET en el servidor.");

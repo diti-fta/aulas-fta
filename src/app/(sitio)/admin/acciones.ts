@@ -28,6 +28,7 @@ import { diaSemana, esFecha, fechaLarga, sumarDias } from "@/lib/fechas";
 import { Aviso, conAviso, entero, mensajeDeError, rutaSegura, texto } from "@/lib/formularios";
 import { CONTACTO_CORREO, CONTACTO_NOMBRE } from "@/lib/contacto";
 import { ErrorGoogle, conexion, desconectar, elegirCalendario, sincronizarVarias } from "@/lib/google";
+import { estadoRespaldo, hacerRespaldo } from "@/lib/respaldo";
 
 async function ejecutar(
   fd: FormData,
@@ -713,6 +714,16 @@ export async function guardarCalendarioGoogle(fd: FormData) {
   });
 }
 
+export async function hacerCopiaAhora(fd: FormData) {
+  await ejecutar(fd, "/admin/google", async (u) => {
+    exigir(puedeCuentas(u), SIN_PERMISO_GOOGLE);
+    const resultado = await hacerRespaldo({ forzar: true });
+    if (resultado === "sin permiso") throw new Aviso("Falta el permiso de Drive: volvé a conectar con Google.");
+    if (resultado === "error") throw new Aviso((await estadoRespaldo()).error ?? "Falló la copia de seguridad.");
+    return "Listo: se guardó una copia de seguridad en Drive.";
+  });
+}
+
 export async function desconectarGoogle(fd: FormData) {
   await ejecutar(fd, "/admin/google", async (u) => {
     exigir(puedeCuentas(u), SIN_PERMISO_GOOGLE);
@@ -724,6 +735,6 @@ export async function desconectarGoogle(fd: FormData) {
       objeto: "google",
       detalle: `Desconectó Google Calendar${antes.cuenta ? ` (cuenta ${antes.cuenta})` : ""}.`,
     });
-    return "Se desconectó Google Calendar. Los eventos ya creados quedan en el calendario.";
+    return "Se desconectó Google. Los eventos ya creados quedan en el calendario, y se dejan de hacer copias de seguridad.";
   });
 }

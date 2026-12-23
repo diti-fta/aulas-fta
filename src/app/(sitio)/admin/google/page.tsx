@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
-import { CalendarCheck2, ExternalLink, Unplug } from "lucide-react";
-import { desconectarGoogle, guardarCalendarioGoogle } from "../acciones";
+import { CalendarCheck2, DatabaseBackup, ExternalLink, Unplug } from "lucide-react";
+import { desconectarGoogle, guardarCalendarioGoogle, hacerCopiaAhora } from "../acciones";
+import { estadoRespaldo } from "@/lib/respaldo";
+import { fechaLarga } from "@/lib/fechas";
 import { exigirSeccion } from "@/lib/paginas";
 import { conexion, ErrorGoogle, listarCalendarios, redireccion, type Calendario } from "@/lib/google";
 import { Aviso } from "@/components/Aviso";
@@ -14,6 +16,7 @@ export default async function GoogleCalendar({ searchParams }: { searchParams: P
   await exigirSeccion("/admin/google");
   const c = await conexion();
   const vuelta = await redireccion();
+  const copia = await estadoRespaldo();
 
   let calendarios: Calendario[] = [];
   let problema: string | null = null;
@@ -52,7 +55,7 @@ export default async function GoogleCalendar({ searchParams }: { searchParams: P
           <div className="space-y-3">
             <p>
               Entrá con la cuenta <strong>dueña del calendario compartido</strong> (tecnologia.fta@upc.edu.ar) y aceptá los
-              dos permisos: ver la lista de calendarios y manejar eventos.
+              tres permisos: ver la lista de calendarios, manejar eventos y guardar en Drive las copias de seguridad.
             </p>
             {/* Un <a> común: la ruta redirige a Google. */}
             <a href="/api/google/conectar" className={botonPrimario}>
@@ -116,13 +119,71 @@ export default async function GoogleCalendar({ searchParams }: { searchParams: P
                   <input type="hidden" name="volver" value="/admin/google" />
                   <label className="flex items-center gap-2">
                     <input type="checkbox" name="confirmar" value="si" required className="h-4 w-4 accent-red-600" />
-                    Sí, quitar el permiso. Los eventos ya creados quedan, pero la app deja de actualizarlos.
+                    Sí, quitar el permiso. Los eventos ya creados quedan, pero la app deja de actualizarlos y de hacer
+                    copias de seguridad.
                   </label>
                   <button type="submit" className={botonPeligro}>
                     Desconectar
                   </button>
                 </form>
               </details>
+            </div>
+          </div>
+        )}
+      </section>
+
+      <section id="copia" className={`${tarjeta} space-y-4 p-5 text-sm`}>
+        <div>
+          <h2 className="flex items-center gap-2 font-semibold">
+            <DatabaseBackup className="h-4 w-4" />
+            Copia de seguridad
+          </h2>
+          <p className="mt-1 text-zinc-600 dark:text-zinc-300">
+            Cada madrugada se guarda una copia de toda la base en el Drive de la cuenta conectada. La carpeta tiene nombres y
+            correos: no conviene compartirla.
+          </p>
+        </div>
+
+        {!copia.disponible ? (
+          <div className="space-y-3">
+            <p className="rounded-lg bg-amber-50 px-3 py-2 text-amber-900 dark:bg-amber-950/50 dark:text-amber-100">
+              Todavía no se están haciendo copias: falta el permiso para guardar en Drive.
+              {c.conectada ? " Volvé a conectar con Google y marcá todos los permisos." : " Primero hay que conectar con Google."}
+            </p>
+            {c.configurada && (
+              <a href="/api/google/conectar" className={botonPrimario}>
+                {c.conectada ? "Dar el permiso" : "Conectar con Google"}
+              </a>
+            )}
+          </div>
+        ) : (
+          <div className="space-y-3">
+            <p>
+              Última copia:{" "}
+              <strong>
+                {copia.ultimo
+                  ? `${fechaLarga(copia.ultimo.slice(0, 10), true)}, ${copia.ultimo.slice(11)}`
+                  : "todavía ninguna"}
+              </strong>
+            </p>
+            {copia.error && (
+              <p className="rounded-lg bg-red-50 px-3 py-2 text-red-900 dark:bg-red-950/50 dark:text-red-100">
+                El último intento falló. {copia.error}
+              </p>
+            )}
+            <div className="flex flex-wrap gap-3">
+              <form action={hacerCopiaAhora}>
+                <input type="hidden" name="volver" value="/admin/google" />
+                <button type="submit" className={botonSecundario}>
+                  Hacer una copia ahora
+                </button>
+              </form>
+              {copia.carpetaUrl && (
+                <a href={copia.carpetaUrl} target="_blank" rel="noreferrer" className={botonSecundario}>
+                  <ExternalLink className="h-4 w-4" />
+                  Ver las copias en Drive
+                </a>
+              )}
             </div>
           </div>
         )}

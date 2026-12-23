@@ -4,6 +4,7 @@ import { usuarioActual } from "@/lib/auth";
 import { puedeCuentas } from "@/lib/permisos";
 import { registrar } from "@/lib/registro";
 import { canjearCodigo, conexion, ErrorGoogle, origen } from "@/lib/google";
+import { hacerRespaldo } from "@/lib/respaldo";
 import { conAviso } from "@/lib/formularios";
 
 export const dynamic = "force-dynamic";
@@ -53,5 +54,10 @@ export async function GET(req: NextRequest) {
     objeto: "google",
     detalle: `Conectó Google Calendar con la cuenta ${c.cuenta}.`,
   });
-  return volver(`Listo: quedó conectada la cuenta ${c.cuenta}. Ahora elegí el calendario de la facultad.`, "ok");
+  // La primera copia se hace ya, así se ve que el permiso sirve.
+  const copia = await hacerRespaldo({ forzar: true });
+  const siguiente = c.calendarioId ? "" : " Ahora elegí el calendario de la facultad.";
+  return copia === "hecha"
+    ? volver(`Listo: quedó conectada la cuenta ${c.cuenta} y se guardó una copia de seguridad.${siguiente}`, "ok")
+    : volver(`Quedó conectada la cuenta ${c.cuenta}, pero la copia de seguridad falló: el motivo está más abajo.${siguiente}`, "error");
 }

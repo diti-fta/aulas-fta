@@ -53,6 +53,25 @@ chocan.
 - Casi todo funciona sin JavaScript (filtros y avisos viajan en la dirección).
   El formulario de asignación sí lo necesita.
 
+## Copias de seguridad
+
+El plan gratuito de Neon solo permite volver unas horas atrás. Una tarea de
+Vercel (`vercel.json`, 3 de la mañana de Córdoba) llama a `/api/respaldo`, que
+guarda todas las tablas en un `.json.gz` en el Drive de la cuenta de Google
+conectada, carpeta «PUERTA - Copias de seguridad» (permiso `drive.file`; la
+Drive API tiene que estar habilitada en el proyecto de Google Cloud). Se ve el
+estado en Administración → Google Calendar.
+
+Para recuperar, bajar la copia, generar el SQL y pegarlo en el editor de la
+base. No guardar la copia ni el SQL en el repositorio.
+
+```powershell
+node scripts/restaurar.mjs copia.json.gz --asignaciones=12,15 > restaurar.sql
+```
+
+Sin `--asignaciones` vuelve todo lo que falte (también lo borrado adrede); con
+`--completa` vacía la base y la deja como estaba en la copia.
+
 ## Trabajar en la computadora
 
 ```powershell
