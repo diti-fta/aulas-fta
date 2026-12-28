@@ -32,7 +32,7 @@ export async function ingresar(_prev: ResultadoIngreso, fd: FormData): Promise<R
   const clave = typeof fd.get("clave") === "string" ? (fd.get("clave") as string) : "";
   const siguiente = rutaSegura(fd.get("siguiente"), "/asignar");
 
-  const resultado = await iniciarSesion(fd.get("email"), clave);
+  const resultado = await iniciarSesion(fd.get("email"), clave, fd.get("embebida") === "1");
   if (resultado) return resultado;
   redirect(siguiente);
 }

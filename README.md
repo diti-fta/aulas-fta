@@ -72,6 +72,22 @@ node scripts/restaurar.mjs copia.json.gz --asignaciones=12,15 > restaurar.sql
 Sin `--asignaciones` vuelve todo lo que falte (también lo borrado adrede); con
 `--completa` vacía la base y la deja como estaba en la copia.
 
+## Dentro del aula de E-ducativa
+
+La app se puede usar adentro del aula, en un iframe. En el aula, agregar un
+«Objeto 2.0» y pegar:
+
+```html
+<iframe src="https://aulas-fta.vercel.app/agenda" title="PUERTA" style="width:100%;height:85vh;min-height:600px;border:0" allow="clipboard-write; web-share"></iframe>
+```
+
+Solo puede embeberla el aula de la FTA: la lista está en `next.config.mjs`
+(`PUEDEN_EMBEBER`). Si el aula cambia de dirección, hay que cambiarla ahí.
+
+La sesión que se abre en el aula es aparte (cookie «Partitioned», en
+`src/lib/auth.ts`) y vale solo ahí. Si el navegador no deja guardarla, el
+ingreso ofrece abrir la app en una pestaña completa.
+
 ## Trabajar en la computadora
 
 ```powershell

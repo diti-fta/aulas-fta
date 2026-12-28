@@ -24,6 +24,19 @@ import type { Rol, Usuario } from "@/lib/permisos";
  */
 
 const COOKIE = "aulas_sesion";
+/**
+ * La sesión de quien entra desde el aula de E-ducativa, con la app embebida.
+ * Va aparte porque un navegador no manda la común adentro de otro sitio. Es
+ * «Partitioned»: existe solo dentro del aula y no abre la app en otro lado.
+ */
+const COOKIE_EMBEBIDA = "aulas_sesion_embebida";
+const OPCIONES_EMBEBIDA = {
+  httpOnly: true,
+  secure: true,
+  sameSite: "none",
+  partitioned: true,
+  path: "/",
+} as const;
 /** La cookie de la contraseña compartida: se borra al entrar y al salir. */
 const COOKIE_VIEJA = "aulas_admin";
 const MAX_AGE_SECONDS = 60 * 60 * 24 * 7; // una semana
@@ -222,7 +235,7 @@ export async function estadoPrimerIngreso(): Promise<"listo" | "pendiente" | "si
   return (await hashCompartido()) ? "pendiente" : "sin_configurar";
 }
 
-async function primerIngreso(email: string, clave: string): Promise<{ error: string } | null> {
+async function primerIngreso(email: string, clave: string, embebida: boolean): Promise<{ error: string } | null> {
   const hash = await hashCompartido();
   if (!hash) {
     return { error: "Todavía no hay cuentas ni contraseña inicial (falta ADMIN_PASSWORD en el servidor)." };
@@ -254,17 +267,23 @@ async function primerIngreso(email: string, clave: string): Promise<{ error: str
         "Creó la primera cuenta de administración total con la contraseña compartida anterior, que desde ahora ya no sirve.",
     }
   );
-  await crearCookie(nuevo.id, nuevo.version_sesion);
+  await crearCookie(nuevo.id, nuevo.version_sesion, embebida);
   return null;
 }
 
 /* ---------- sesión ---------- */
 
-async function crearCookie(id: number, version: number): Promise<void> {
+/** `embebida`: si no se aclara, sigue siendo del tipo de la que ya había. */
+async function crearCookie(id: number, version: number, embebida?: boolean): Promise<void> {
   const vence = Date.now() + MAX_AGE_SECONDS * 1000;
   const payload = `${id}.${version}.${vence}`;
   const jar = await cookies();
-  jar.set(COOKIE, `${payload}.${await firmar(payload)}`, {
+  const valor = `${payload}.${await firmar(payload)}`;
+  if (embebida ?? (!jar.has(COOKIE) && jar.has(COOKIE_EMBEBIDA))) {
+    jar.set(COOKIE_EMBEBIDA, valor, { ...OPCIONES_EMBEBIDA, maxAge: MAX_AGE_SECONDS });
+    return;
+  }
+  jar.set(COOKIE, valor, {
     httpOnly: true,
     secure: process.env.NODE_ENV === "production",
     sameSite: "lax",
@@ -276,18 +295,26 @@ async function crearCookie(id: number, version: number): Promise<void> {
 
 export async function cerrarSesion(): Promise<void> {
   const jar = await cookies();
+  if (jar.has(COOKIE_EMBEBIDA)) {
+    // Para borrarla hay que repetir los mismos atributos.
+    jar.set(COOKIE_EMBEBIDA, "", { ...OPCIONES_EMBEBIDA, maxAge: 0 });
+  }
   jar.delete(COOKIE);
   jar.delete(COOKIE_VIEJA);
 }
 
 /** Verifica correo y contraseña y, si están bien, deja la sesión iniciada. */
-export async function iniciarSesion(emailCrudo: unknown, clave: string): Promise<{ error: string } | null> {
+export async function iniciarSesion(
+  emailCrudo: unknown,
+  clave: string,
+  embebida = false
+): Promise<{ error: string } | null> {
   await ensureSchema();
   const email = normalizarEmail(emailCrudo);
   if (!email || !clave) return { error: "Escribí tu correo y tu contraseña." };
   if (!esEmail(email)) return { error: "El correo no parece válido." };
 
-  if (!(await hayUsuarios())) return primerIngreso(email, clave);
+  if (!(await hayUsuarios())) return primerIngreso(email, clave, embebida);
 
   const [u] = (await sql`
     SELECT id, clave_hash, activo, version_sesion,
@@ -329,7 +356,7 @@ export async function iniciarSesion(emailCrudo: unknown, clave: string): Promise
            pidio_clave_at = NULL
      WHERE id = ${u.id}
   `;
-  await crearCookie(u.id, u.version_sesion);
+  await crearCookie(u.id, u.version_sesion, embebida);
   return null;
 }
 
@@ -349,7 +376,8 @@ type FilaSesion = {
  * (cache de React), aunque la pidan el encabezado y la página.
  */
 export const usuarioActual = cache(async (): Promise<Usuario | null> => {
-  const raw = (await cookies()).get(COOKIE)?.value;
+  const jar = await cookies();
+  const raw = (jar.get(COOKIE) ?? jar.get(COOKIE_EMBEBIDA))?.value;
   if (!raw) return null;
 
   const partes = raw.split(".");

@@ -6,6 +6,7 @@ import { fechaLarga } from "@/lib/fechas";
 import { exigirSeccion } from "@/lib/paginas";
 import { conexion, ErrorGoogle, listarCalendarios, redireccion, type Calendario } from "@/lib/google";
 import { Aviso } from "@/components/Aviso";
+import { EnlaceQueSale } from "@/components/Embebida";
 import { botonPeligro, botonPrimario, botonSecundario, campo, etiqueta, tarjeta } from "@/components/ui";
 
 export const metadata: Metadata = { title: "Google Calendar" };
@@ -57,10 +58,10 @@ export default async function GoogleCalendar({ searchParams }: { searchParams: P
               Entrá con la cuenta <strong>dueña del calendario compartido</strong> (tecnologia.fta@upc.edu.ar) y aceptá los
               tres permisos: ver la lista de calendarios, manejar eventos y guardar en Drive las copias de seguridad.
             </p>
-            {/* Un <a> común: la ruta redirige a Google. */}
-            <a href="/api/google/conectar" className={botonPrimario}>
+            {/* No un <Link>: la ruta redirige a Google. */}
+            <EnlaceQueSale href="/api/google/conectar" className={botonPrimario}>
               Conectar con Google
-            </a>
+            </EnlaceQueSale>
           </div>
         ) : (
           <div className="space-y-4">
@@ -103,10 +104,10 @@ export default async function GoogleCalendar({ searchParams }: { searchParams: P
             )}
 
             <div className="flex flex-wrap gap-3 border-t border-zinc-200 pt-4 dark:border-zinc-800">
-              <a href="/api/google/conectar" className={botonSecundario}>
+              <EnlaceQueSale href="/api/google/conectar" className={botonSecundario}>
                 <ExternalLink className="h-4 w-4" />
                 Volver a conectar
-              </a>
+              </EnlaceQueSale>
               <details>
                 <summary className={`${botonSecundario} cursor-pointer text-red-700 dark:text-red-400`}>
                   <Unplug className="h-4 w-4" />
@@ -151,9 +152,9 @@ export default async function GoogleCalendar({ searchParams }: { searchParams: P
               {c.conectada ? " Volvé a conectar con Google y marcá todos los permisos." : " Primero hay que conectar con Google."}
             </p>
             {c.configurada && (
-              <a href="/api/google/conectar" className={botonPrimario}>
+              <EnlaceQueSale href="/api/google/conectar" className={botonPrimario}>
                 {c.conectada ? "Dar el permiso" : "Conectar con Google"}
-              </a>
+              </EnlaceQueSale>
             )}
           </div>
         ) : (

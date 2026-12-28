@@ -7,6 +7,7 @@ import { estadoRespaldo } from "@/lib/respaldo";
 import { credenciales } from "@/lib/google";
 import { salir } from "@/app/acciones";
 import { BotonTema } from "@/components/BotonTema";
+import { AbrirEnPestana } from "@/components/Embebida";
 import { Pestanas } from "@/components/Pestanas";
 import { PiePagina } from "@/components/PiePagina";
 import { NOMBRE, NOMBRE_COMPLETO } from "@/lib/marca";
@@ -62,6 +63,7 @@ export default async function SitioLayout({ children }: { children: React.ReactN
                   <span className="hidden md:inline">Administración</span>
                 </Link>
               )}
+              <AbrirEnPestana />
               <BotonTema />
               {usuario && (
                 <Link

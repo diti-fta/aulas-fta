@@ -29,6 +29,12 @@ export const viewport: Viewport = {
 };
 
 /**
+ * Marca si la app está embebida en otra página (el aula de E-ducativa), para
+ * mostrar «Abrir en pestaña completa» sin que parpadee.
+ */
+const scriptEmbebida = `(function(){var e=true;try{e=window.self!==window.top;}catch(x){}if(e)document.documentElement.classList.add('embebida');})();`;
+
+/**
  * Pone el modo claro u oscuro antes de pintar, para que no parpadee. Si la
  * persona nunca eligió, sigue al sistema operativo.
  */
@@ -38,7 +44,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
   return (
     <html lang="es-AR" className={inter.variable} suppressHydrationWarning>
       <head>
-        <script dangerouslySetInnerHTML={{ __html: scriptTema }} />
+        <script dangerouslySetInnerHTML={{ __html: scriptTema + scriptEmbebida }} />
       </head>
       <body className="min-h-screen bg-zinc-50 font-sans text-zinc-900 antialiased dark:bg-zinc-950 dark:text-zinc-100">
         {children}

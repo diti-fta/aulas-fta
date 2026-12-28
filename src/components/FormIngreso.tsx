@@ -1,12 +1,13 @@
 "use client";
 
 import Link from "next/link";
-import { useActionState } from "react";
-import { KeyRound } from "lucide-react";
+import { useActionState, useEffect, useState } from "react";
+import { ExternalLink, KeyRound } from "lucide-react";
 import { ingresar, type ResultadoIngreso } from "@/app/acciones";
 import { botonPrimario, campo, etiqueta } from "@/components/ui";
 import { CampoClave } from "@/components/CampoClave";
 import { Contacto } from "@/components/Contacto";
+import { dejaGuardarCookies, estaEmbebida } from "@/lib/embebida";
 
 /**
  * `primerIngreso`: todavía no existe ninguna cuenta. La contraseña compartida
@@ -15,10 +16,35 @@ import { Contacto } from "@/components/Contacto";
  */
 export function FormIngreso({ siguiente, primerIngreso = false }: { siguiente: string; primerIngreso?: boolean }) {
   const [estado, accion, enviando] = useActionState<ResultadoIngreso, FormData>(ingresar, null);
+  // Adentro del aula la sesión se guarda distinto, y hay navegadores que no dejan.
+  const [lugar, setLugar] = useState<"normal" | "embebida" | "bloqueada">("normal");
+  useEffect(() => {
+    if (estaEmbebida()) setLugar(dejaGuardarCookies() ? "embebida" : "bloqueada");
+  }, []);
+
+  if (lugar === "bloqueada") {
+    return (
+      <div className="space-y-4">
+        <p className="text-sm">
+          Este navegador no deja iniciar sesión dentro del aula. Abrí la app en una pestaña aparte e ingresá ahí.
+        </p>
+        <a
+          href={`/ingresar?siguiente=${encodeURIComponent(siguiente)}`}
+          target="_blank"
+          rel="noopener"
+          className={`${botonPrimario} w-full`}
+        >
+          <ExternalLink className="h-4 w-4" />
+          Abrir en pestaña completa
+        </a>
+      </div>
+    );
+  }
 
   return (
     <form action={accion} className="space-y-4">
       <input type="hidden" name="siguiente" value={siguiente} />
+      {lugar === "embebida" && <input type="hidden" name="embebida" value="1" />}
       {primerIngreso && (
         <p className="rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-900 dark:bg-amber-950/50 dark:text-amber-100">
           Primer ingreso: escribí tu correo y la contraseña de administración de siempre. Con eso se crea la primera

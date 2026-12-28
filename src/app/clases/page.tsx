@@ -30,6 +30,7 @@ import {
   textoDeAnios,
 } from "@/lib/clases";
 import { BotonTema } from "@/components/BotonTema";
+import { AbrirEnPestana } from "@/components/Embebida";
 import { PiePagina } from "@/components/PiePagina";
 import { NOMBRE, NOMBRE_COMPLETO } from "@/lib/marca";
 import { SelectQueEnvia } from "@/components/EnvioAutomatico";
@@ -206,6 +207,7 @@ export default async function Clases({ searchParams }: { searchParams: Promise<P
             </span>
           </Link>
           <div className="flex shrink-0 items-center gap-1">
+            <AbrirEnPestana />
             <BotonTema />
             {admin ? (
               <Link

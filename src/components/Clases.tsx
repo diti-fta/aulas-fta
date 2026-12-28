@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Check, Share2 } from "lucide-react";
 import { COOKIE_FILTROS } from "@/lib/clases";
+import { ATRIBUTOS_EMBEBIDA, estaEmbebida } from "@/lib/embebida";
 
 /**
  * Piezas de la consulta pública de clases que necesitan el navegador. La
@@ -19,7 +20,7 @@ import { COOKIE_FILTROS } from "@/lib/clases";
 export function RecordarFiltros({ valor }: { valor: string | null }) {
   useEffect(() => {
     if (valor === null) return;
-    document.cookie = `${COOKIE_FILTROS}=${valor}; path=/; max-age=${60 * 60 * 24 * 365}; samesite=lax`;
+    document.cookie = `${COOKIE_FILTROS}=${valor}; path=/; max-age=${60 * 60 * 24 * 365}; ${estaEmbebida() ? ATRIBUTOS_EMBEBIDA : "samesite=lax"}`;
   }, [valor]);
   return null;
 }
