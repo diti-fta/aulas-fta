@@ -74,6 +74,10 @@ los vocales. Lo demás está en `src/lib/mesas.ts` y `src/lib/turnos.ts`:
 - Cada carrera **publica** sus mesas de un turno todas juntas. Hasta entonces, el
   aula está reservada pero los estudiantes no las ven en ningún lado. Las de un
   turno **especial** (mayo, septiembre) no se publican nunca.
+- La vista de estudiantes **filtra por comisión** sin esconder materias: si una no
+  tiene mesa para la comisión elegida (los idiomas de la A a la G, los grupos de
+  cocina del 1 al 6), aparecen todas las suyas. Se ofrecen las comisiones de la
+  división que usan más materias (`comisionesPrincipales` en `src/lib/clases.ts`).
 - El **Excel** se revisa antes de cargar y nada se duplica: se puede corregir y
   subir entero otra vez. Lo que ya está cargado no se modifica desde el Excel.
   Se lee y se escribe con `src/lib/xlsx.ts`, sin dependencias.

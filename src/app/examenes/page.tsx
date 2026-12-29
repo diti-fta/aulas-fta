@@ -2,12 +2,12 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
-import { CalendarCheck2, ChevronRight, MapPin, Users } from "lucide-react";
+import { CalendarCheck2, ChevronRight, Info, MapPin, Users } from "lucide-react";
 import { usuarioActual } from "@/lib/auth";
 import { puedeArea } from "@/lib/permisos";
 import { listarAreas, mesasDeTurno, type Ocurrencia } from "@/lib/datos";
 import { capitalizar, diaYMes, fechaConDia, fechaCorta, fechaLarga, hoy, periodo } from "@/lib/fechas";
-import { COOKIE_FILTROS, aniosDeClase, comisionesDe, comisionesEn, nombreCorto, slugCarrera, textoDeAnios } from "@/lib/clases";
+import { COOKIE_FILTROS, aniosDeClase, comisionesDe, comisionesEn, comisionesPrincipales, filtroDeComision, nombreCorto, slugCarrera, textoDeAnios } from "@/lib/clases";
 import { nombreDeMesa, ordinal } from "@/lib/mesas";
 import { listarTurnos, publicacionesDe, ultimaFecha, type Llamado, type Turno } from "@/lib/turnos";
 import { NOMBRE } from "@/lib/marca";
@@ -75,13 +75,16 @@ export default async function Examenes({ searchParams }: { searchParams: Promise
   const todas = listas.flatMap((l) => l.mesas);
   const anios = [...new Set(todas.flatMap(aniosDeClase))].sort();
   const anio = anios.includes(Number(p.anio)) ? Number(p.anio) : null;
-  const comisiones = comisionesEn(todas);
-  const comision = comisiones.includes(p.comision ?? "") ? p.comision! : null;
-  const seVe = (m: Ocurrencia) => {
+  // Lo que no dice el año o la comisión se muestra igual: mejor de más.
+  const delAnio = (m: Ocurrencia) => {
     const suyos = aniosDeClase(m);
-    // Lo que no dice el año o la comisión se muestra igual: mejor de más.
-    return (!anio || suyos.length === 0 || suyos.includes(anio)) && (!comision || !m.comision || comisionesDe(m.comision).includes(comision));
+    return !anio || suyos.length === 0 || suyos.includes(anio);
   };
+  const comisiones = comisionesPrincipales(todas.filter(delAnio));
+  const comision = comisiones.includes(p.comision ?? "") ? p.comision! : null;
+  const deComision = comision ? filtroDeComision(todas, comision) : null;
+  const seVe = (m: Ocurrencia) => delAnio(m) && (!deComision || deComision.seVe(m));
+  const hayDeOtras = deComision !== null && todas.some((m) => seVe(m) && deComision.esDeOtra(m));
 
   const slug = carrera ? slugCarrera(carrera.nombre) : null;
   const elegido = carrera
@@ -161,6 +164,16 @@ export default async function Examenes({ searchParams }: { searchParams: Promise
                 <button type="submit">Buscar</button>
               </noscript>
             </FormularioConsulta>
+
+            {hayDeOtras && (
+              <p className="mt-3 flex items-start gap-2 text-sm text-zinc-600 dark:text-zinc-300">
+                <Info className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600 dark:text-emerald-400" />
+                <span>
+                  Hay materias que se dividen de otra forma y no tienen comisión {comision}. Aparecen todas sus mesas:
+                  buscá la tuya.
+                </span>
+              </p>
+            )}
 
             {listas.length === 0 && (
               <div className="mt-6 rounded-xl border border-dashed border-zinc-300 px-4 py-8 text-center dark:border-zinc-700">
@@ -331,11 +344,14 @@ function EnPapel({
   notas: string | null;
   hoyStr: string;
 }) {
-  // Si hay mesas para varias comisiones juntas, una tabla por año y la comisión va en cada renglón.
-  const juntas = mesas.some((m) => comisionesDe(m.comision).length > 1);
+  // Si hay mesas para varias comisiones juntas, o materias que se dividen de otra forma,
+  // una tabla por año y la comisión va en cada renglón.
+  const enElRenglon =
+    mesas.some((m) => comisionesDe(m.comision).length > 1) ||
+    comisionesPrincipales(mesas).length < comisionesEn(mesas).length;
   const grupo = (m: Ocurrencia) => {
     const anios = aniosDeClase(m);
-    return [anios.length > 0 ? textoDeAnios(anios) : "sin año indicado", !juntas && m.comision && `comisión ${m.comision}`].filter(Boolean).join(", ");
+    return [anios.length > 0 ? textoDeAnios(anios) : "sin año indicado", !enElRenglon && m.comision && `comisión ${m.comision}`].filter(Boolean).join(", ");
   };
   const grupos = [...new Set(mesas.map(grupo))].sort((a, b) => a.localeCompare(b, "es"));
   const celda = "border border-zinc-400 px-1.5 py-1 align-top";
@@ -380,7 +396,7 @@ function EnPapel({
                     <td className={celda}>{m.hora_inicio}</td>
                     <td className={celda}>
                       {nombreDeMesa({ ...m, comision: null })}
-                      {juntas && m.comision && ` (com. ${m.comision})`}
+                      {enElRenglon && m.comision && ` (com. ${m.comision})`}
                       {m.estado === "cancelada" && <strong> (suspendida)</strong>}
                       {m.observaciones && <span className="block text-[8.5pt]">{m.observaciones}</span>}
                     </td>

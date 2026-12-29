@@ -86,6 +86,37 @@ export function comisionesEn(lista: { comision: string | null }[]): string[] {
   );
 }
 
+type DeUnaMateria = { materia: string | null; actividad: string | null; anio: number | null; comision: string | null };
+const materiaDe = (m: DeUnaMateria) => `${m.materia ?? m.actividad}|${m.anio}`;
+
+/**
+ * Las comisiones para elegir cuando no todas las materias se dividen igual. En
+ * Viajes y Turismo, por ejemplo, casi todas van en 1, 2 y 3, pero los idiomas
+ * van de la A a la G: se ofrecen las de la división que usan más materias.
+ */
+export function comisionesPrincipales(lista: DeUnaMateria[]): string[] {
+  const esNumero = (c: string) => /^\d+$/.test(c);
+  const todas = comisionesEn(lista);
+  const cuantas = (numero: boolean) =>
+    new Set(lista.filter((m) => comisionesDe(m.comision).some((c) => esNumero(c) === numero)).map(materiaDe)).size;
+  const [conNumero, sinNumero] = [cuantas(true), cuantas(false)];
+  if (conNumero === 0 || sinNumero === 0) return todas;
+  return todas.filter((c) => esNumero(c) === conNumero >= sinNumero);
+}
+
+/**
+ * Para filtrar por comisión sin esconder nada propio: si una materia no tiene
+ * ninguna mesa para esa comisión es porque se divide de otra forma, y van todas.
+ */
+export function filtroDeComision(lista: DeUnaMateria[], comision: string) {
+  const esDeEsa = (m: DeUnaMateria) => comisionesDe(m.comision).includes(comision);
+  const conEsa = new Set(lista.filter(esDeEsa).map(materiaDe));
+  return {
+    seVe: (m: DeUnaMateria) => !m.comision || esDeEsa(m) || !conEsa.has(materiaDe(m)),
+    esDeOtra: (m: DeUnaMateria) => Boolean(m.comision) && !esDeEsa(m),
+  };
+}
+
 /** El nombre sin el «(2° año)», que ya se muestra aparte. */
 export function sinMarcaDeAnio(texto: string): string {
   return texto.replace(MARCA_ANIO, "").trim();
