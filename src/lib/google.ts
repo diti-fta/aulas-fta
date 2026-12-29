@@ -386,6 +386,7 @@ type Estado = {
   examen: boolean;
   comision: string | null;
   docente: string | null;
+  acompanantes: string | null;
   observaciones: string | null;
   fecha: string | null;
   hora_inicio: string | null;
@@ -398,7 +399,7 @@ async function leerEstado(id: number): Promise<Estado | null> {
   const [fila] = (await sql`
     SELECT a.id, a.tipo, a.en_calendario, a.invitados, a.google_calendario,
            a.google_evento_id, a.google_firma, a.google_error, ar.nombre AS area, m.nombre AS materia,
-           a.actividad, a.examen, a.comision, a.docente, a.observaciones,
+           a.actividad, a.examen, a.comision, a.docente, a.acompanantes, a.observaciones,
            to_char(o.fecha, 'YYYY-MM-DD') AS fecha,
            to_char(o.hora_inicio, 'HH24:MI') AS hora_inicio,
            to_char(o.hora_fin, 'HH24:MI') AS hora_fin,
@@ -417,9 +418,10 @@ async function leerEstado(id: number): Promise<Estado | null> {
 
 function armarEvento(e: Estado, base: string) {
   const enlace = `${base}/asignaciones/${e.id}`;
+  const quienes = [e.docente, e.acompanantes].filter(Boolean).join("; ");
   const descripcion = [
     `${e.area}`,
-    e.docente ? `${e.examen ? "Mesa examinadora" : "Docente o responsable"}: ${e.docente}` : null,
+    quienes ? `${e.examen ? "Mesa examinadora" : "Docente o responsable"}: ${quienes}` : null,
     e.observaciones ? `Observaciones: ${e.observaciones}` : null,
     "",
     `Reserva en ${NOMBRE}: ${enlace}`,

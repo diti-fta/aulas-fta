@@ -14,6 +14,9 @@ const TABLAS = [
   { nombre: "feriados", orden: "t.id" },
   { nombre: "usuarios", orden: "t.id" },
   { nombre: "usuario_areas", orden: "t.usuario_id, t.area_id" },
+  { nombre: "turnos", orden: "t.id" },
+  { nombre: "llamados", orden: "t.id" },
+  { nombre: "turno_areas", orden: "t.turno_id, t.area_id" },
   { nombre: "asignaciones", orden: "t.id" },
   { nombre: "ocurrencias", orden: "t.id" },
   { nombre: "registro", orden: "t.id" },
@@ -51,7 +54,8 @@ function columnas(filas, sin = []) {
 }
 
 function insertar(tabla, filas, { sin = [], donde = "", alFinal = "", valores = {} } = {}) {
-  if (filas.length === 0) return null;
+  // Una copia vieja no trae las tablas que se agregaron después.
+  if (!filas?.length) return null;
   const cols = columnas(filas, sin);
   return [
     `INSERT INTO ${tabla} (${cols.join(", ")})`,
@@ -65,7 +69,7 @@ function insertar(tabla, filas, { sin = [], donde = "", alFinal = "", valores = 
 }
 
 /** Los números automáticos siguen después del último que haya. */
-const contadores = ["aulas", "areas", "materias", "feriados", "usuarios", "asignaciones", "ocurrencias", "registro"].map(
+const contadores = ["aulas", "areas", "materias", "feriados", "usuarios", "turnos", "llamados", "asignaciones", "ocurrencias", "registro"].map(
   (t) => `SELECT setval(pg_get_serial_sequence('${t}', 'id'), COALESCE((SELECT MAX(id) FROM ${t}), 0) + 1, false)`
 );
 
@@ -85,7 +89,8 @@ export function sentenciasRestaurar(copia, { completa = false, asignaciones = nu
 
   if (completa) {
     return [
-      "TRUNCATE ocurrencias, asignaciones, registro, usuario_areas, usuarios, materias, feriados, areas, aulas",
+      // Los turnos de examen se vacían solo si la copia los trae.
+      `TRUNCATE ocurrencias, asignaciones, ${t.turnos ? "turnos, llamados, " : ""}turno_areas, registro, usuario_areas, usuarios, materias, feriados, areas, aulas`,
       insertar("app_config", t.app_config, {
         alFinal: "ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value",
       }),
@@ -102,10 +107,16 @@ export function sentenciasRestaurar(copia, { completa = false, asignaciones = nu
     insertar("aulas", t.aulas, { alFinal: "ON CONFLICT DO NOTHING" }),
     insertar("areas", t.areas, { alFinal: "ON CONFLICT DO NOTHING" }),
     insertar("materias", t.materias, { alFinal: "ON CONFLICT DO NOTHING" }),
+    insertar("turnos", t.turnos, { alFinal: "ON CONFLICT DO NOTHING" }),
+    insertar("llamados", t.llamados, {
+      donde: "EXISTS (SELECT 1 FROM turnos t WHERE t.id = r.turno_id)",
+      alFinal: "ON CONFLICT DO NOTHING",
+    }),
     // El evento de Calendar se borró junto con la reserva: sin estos datos, la
     // app crea uno nuevo la próxima vez que se guarde.
     insertar("asignaciones", elegidas, {
       sin: ["google_evento_id", "google_evento_url", "google_firma", "google_error"],
+      valores: { llamado_id: "(SELECT l.id FROM llamados l WHERE l.id = r.llamado_id)" },
       alFinal: "ON CONFLICT DO NOTHING",
     }),
     // Si el aula ya se volvió a ocupar en ese horario, esa fecha no vuelve.

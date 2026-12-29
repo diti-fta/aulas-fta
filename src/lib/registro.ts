@@ -8,10 +8,11 @@ import { ZONA } from "@/lib/fechas";
  * bien. `detalle` es una frase lista para leer.
  */
 
-export type Objeto = "asignacion" | "aula" | "area" | "materia" | "feriado" | "usuario" | "google";
+export type Objeto = "asignacion" | "aula" | "area" | "materia" | "feriado" | "usuario" | "google" | "examen";
 
 export const OBJETOS: { valor: Objeto; nombre: string }[] = [
   { valor: "asignacion", nombre: "Clases y asignaciones" },
+  { valor: "examen", nombre: "Turnos y mesas de examen" },
   { valor: "materia", nombre: "Materias" },
   { valor: "aula", nombre: "Aulas" },
   { valor: "feriado", nombre: "Feriados" },

@@ -29,7 +29,9 @@ import {
   type Choque,
   type Franja,
 } from "@/lib/reglas";
-import { Aviso, conAviso, entero, mensajeDeError, rutaSegura, texto } from "@/lib/formularios";
+import { Aviso, entero, mensajeDeError, rutaSegura, texto } from "@/lib/formularios";
+import { conAtencion, ejecutar } from "@/lib/ejecutar";
+import { avisoSinPublicar, llamadoEn } from "@/lib/turnos";
 import { MAX_INVITADOS, borrarEventoSuelto, eventoDe, leerInvitados, sincronizar } from "@/lib/google";
 
 /* ====================================================================== */
@@ -157,6 +159,8 @@ async function leerDescripcion(fd: FormData, u: Usuario) {
     actividad,
     comision: texto(fd, "comision"),
     docente: texto(fd, "docente"),
+    // Solo lo tienen los exámenes. Sin el campo en el formulario, no se toca.
+    acompanantes: fd.has("acompanantes") ? texto(fd, "acompanantes") : undefined,
     observaciones: texto(fd, "observaciones"),
     // Los formularios mandan «publica_enviada» junto a la casilla, porque una
     // casilla sin marcar no viaja. Sin esa marca queda NULL: lo del área.
@@ -293,6 +297,9 @@ export async function crearAsignacion(
       throw new Aviso("Ese examen ya está cargado en esa aula y a esa hora.");
     }
 
+    // Un examen de carrera es del llamado en el que cae su fecha, si hay uno.
+    const llamado = d.examen && d.areaTipo === "carrera" ? await llamadoEn(planes[0].desde, d.areaId) : null;
+
     // Una sentencia por serie, todas en la misma transacción: o se carga todo
     // o nada. La base vuelve a revisar los choques al insertar.
     const consultas: Consulta[] = planes.map((p) => ({
@@ -300,10 +307,10 @@ export async function crearAsignacion(
                INSERT INTO asignaciones
                  (tipo, area_id, materia_id, actividad, comision, docente, observaciones,
                   aula_id, dia_semana, fecha_inicio, fecha_fin, hora_inicio, hora_fin, publica,
-                  en_calendario, invitados, examen)
+                  en_calendario, invitados, examen, acompanantes, llamado_id)
                VALUES ($1, $2::int, $3::int, $4, $5, $6, $7, $8::int, $9::int,
                        $10::date, $11::date, $12::time, $13::time, $15::boolean,
-                       $16::boolean, $17, $18::boolean)
+                       $16::boolean, $17, $18::boolean, $19, $20::int)
                RETURNING id
              )
              INSERT INTO ocurrencias (asignacion_id, fecha, aula_id, hora_inicio, hora_fin, examen)
@@ -314,6 +321,7 @@ export async function crearAsignacion(
         tipo, d.areaId, d.materiaId, d.actividad, d.comision, d.docente, d.observaciones,
         aula.id, p.dia, p.desde, p.hasta, horario.inicio, horario.fin, JSON.stringify(p.fechas),
         d.publica, cal.enCalendario, cal.invitados, d.examen,
+        d.examen ? d.acompanantes ?? null : null, llamado?.id ?? null,
       ],
     }));
 
@@ -360,7 +368,7 @@ export async function crearAsignacion(
       envio,
       mensaje: cal.enCalendario && !atencion ? `${mensaje} Se creó el evento en el calendario de la facultad.` : mensaje,
       atencion: atencion ?? undefined,
-      comparte: avisoDeCompartida(comparten) ?? undefined,
+      comparte: [avisoDeCompartida(comparten), llamado && avisoSinPublicar(llamado)].filter(Boolean).join(" ") || undefined,
       creadas,
       detalles: salteadas.length > 0 ? ["No se cargaron por feriado:", ...salteadas] : undefined,
     };
@@ -372,38 +380,6 @@ export async function crearAsignacion(
 /* ====================================================================== */
 /* Cambios sobre lo ya cargado (vuelven a la pantalla con un aviso)        */
 /* ====================================================================== */
-
-type Salida = string | { mensaje: string; destino?: string; atencion?: string | null };
-
-/** El mensaje de una acción, con los avisos que haya: aula compartida, Google Calendar. */
-function conAtencion(mensaje: string, ...avisos: (string | null)[]): Salida {
-  const atencion = avisos.filter(Boolean).join(" ");
-  return atencion ? { mensaje, atencion } : mensaje;
-}
-
-async function ejecutar(
-  fd: FormData,
-  porDefecto: string,
-  fn: (u: Usuario) => Promise<Salida>
-): Promise<never> {
-  const volver = rutaSegura(fd.get("volver"), porDefecto);
-  let destino: string;
-  try {
-    const u = await exigirUsuario();
-    await ensureSchema();
-    const salida = await fn(u);
-    destino =
-      typeof salida === "string"
-        ? conAviso(volver, salida, "ok")
-        : salida.atencion
-          ? conAviso(salida.destino ?? volver, `${salida.mensaje} ${salida.atencion}`, "atencion")
-          : conAviso(salida.destino ?? volver, salida.mensaje, "ok");
-    avisarCambio();
-  } catch (error) {
-    destino = conAviso(volver, mensajeDeError(error), "error");
-  }
-  redirect(destino);
-}
 
 type FilaOcurrencia = {
   id: number;
@@ -569,6 +545,8 @@ type FilaAsignacion = {
   actividad: string | null;
   comision: string | null;
   docente: string | null;
+  acompanantes: string | null;
+  llamado_id: number | null;
   observaciones: string | null;
   publica: boolean;
   examen: boolean;
@@ -586,7 +564,8 @@ type FilaAsignacion = {
 async function leerAsignacion(id: number | null, u: Usuario): Promise<FilaAsignacion> {
   const [fila] = (await sql`
     SELECT a.id, a.tipo, a.en_calendario, a.invitados, a.area_id, ar.nombre AS area, a.materia_id, m.nombre AS materia,
-           a.actividad, a.comision, a.docente, a.observaciones, a.aula_id, au.nombre AS aula,
+           a.actividad, a.comision, a.docente, a.acompanantes, a.llamado_id, a.observaciones,
+           a.aula_id, au.nombre AS aula,
            COALESCE(a.publica, ar.tipo = 'carrera') AS publica, a.examen, a.dia_semana,
            to_char(a.fecha_inicio, 'YYYY-MM-DD') AS fecha_inicio,
            to_char(a.fecha_fin, 'YYYY-MM-DD') AS fecha_fin,
@@ -734,6 +713,13 @@ export async function editarAsignacion(fd: FormData): Promise<void> {
       destinos.push(...quedan.filter((o) => o.estado === "activa" && !enObjetivo.has(o.id)));
     }
 
+    // El llamado sale de la fecha. Una mesa que se pasa a un día fuera de las
+    // fechas (el docente se enfermó) sigue siendo del llamado que era.
+    const deCarrera = examen && d.areaTipo === "carrera";
+    const enFecha = deCarrera ? await llamadoEn(periodo.inicio, d.areaId) : null;
+    const llamadoId = deCarrera ? enFecha?.id ?? actual.llamado_id : null;
+    const acompanantes = examen ? (d.acompanantes === undefined ? actual.acompanantes : d.acompanantes) : null;
+
     const revisar = [...destinos, ...agregar];
     const { impiden, comparten } = repartirChoques(
       await buscarChoques(revisar, porVenir.map((o) => o.id)),
@@ -757,13 +743,14 @@ export async function editarAsignacion(fd: FormData): Promise<void> {
                       en_calendario = CASE WHEN $12::boolean THEN $13::boolean ELSE en_calendario END,
                       invitados = CASE WHEN $12::boolean THEN $14 ELSE invitados END,
                       fecha_inicio = $15::date, fecha_fin = $16::date, examen = $17::boolean,
+                      acompanantes = $18, llamado_id = $19::int,
                       updated_at = NOW()
                 WHERE id = $1::int`,
         params: [
           actual.id, d.areaId, d.materiaId, d.actividad, d.comision, d.docente,
           d.observaciones, aula.id, horario.inicio, horario.fin, d.publica,
           cal !== null, cal?.enCalendario ?? false, cal?.invitados ?? null,
-          periodo.inicio, periodo.fin, examen,
+          periodo.inicio, periodo.fin, examen, acompanantes, llamadoId,
         ],
       },
     ];
@@ -821,7 +808,8 @@ export async function editarAsignacion(fd: FormData): Promise<void> {
     if (examen !== actual.examen) cambios.push(examen ? "ahora es un examen final" : "ya no es un examen final");
     if (distinto(d.actividad, actual.actividad)) cambios.push(`actividad: ${actual.actividad ?? "—"} → ${d.actividad ?? "—"}`);
     if (distinto(d.comision, actual.comision)) cambios.push(`comisión: ${actual.comision ?? "—"} → ${d.comision ?? "—"}`);
-    if (distinto(d.docente, actual.docente)) cambios.push(`docente: ${actual.docente ?? "—"} → ${d.docente ?? "—"}`);
+    if (distinto(d.docente, actual.docente)) cambios.push(`${examen ? "presidente" : "docente"}: ${actual.docente ?? "—"} → ${d.docente ?? "—"}`);
+    if (distinto(acompanantes, actual.acompanantes)) cambios.push(`acompañantes: ${actual.acompanantes ?? "—"} → ${acompanantes ?? "—"}`);
     if (distinto(d.observaciones, actual.observaciones)) cambios.push("observaciones");
     if (d.publica !== null && d.publica !== actual.publica) {
       cambios.push(d.publica ? "ahora la ven los estudiantes" : "ahora es interna: no la ven los estudiantes");
@@ -876,6 +864,8 @@ export async function editarAsignacion(fd: FormData): Promise<void> {
     return conAtencion(
       ["Se guardaron los cambios.", ...partes].join(" "),
       avisoDeCompartida(comparten),
+      // Solo cuando pasa a ser una mesa sin publicar, no en cada cambio.
+      enFecha && enFecha.id !== actual.llamado_id ? avisoSinPublicar(enFecha) : null,
       await sincronizar(actual.id)
     );
   });

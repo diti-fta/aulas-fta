@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
-import { Building2, CalendarRange, ChevronLeft, ChevronRight, MapPin, Search } from "lucide-react";
+import { CalendarRange, ChevronLeft, ChevronRight, MapPin, Search } from "lucide-react";
 import { isAdmin } from "@/lib/auth";
 import { feriadosEntre, listarAreas, listarMaterias, ocurrenciasEntre, titulo, type Ocurrencia } from "@/lib/datos";
 import {
@@ -29,10 +29,9 @@ import {
   slugCarrera,
   textoDeAnios,
 } from "@/lib/clases";
-import { BotonTema } from "@/components/BotonTema";
-import { AbrirEnPestana } from "@/components/Embebida";
+import { EncabezadoPublico } from "@/components/EncabezadoPublico";
 import { PiePagina } from "@/components/PiePagina";
-import { NOMBRE, NOMBRE_COMPLETO } from "@/lib/marca";
+import { NOMBRE } from "@/lib/marca";
 import { SelectQueEnvia } from "@/components/EnvioAutomatico";
 import { BotonCompartir, FormularioConsulta, RecordarFiltros } from "@/components/Clases";
 import { botonPrimario, botonSecundario, campo, etiqueta } from "@/components/ui";
@@ -125,7 +124,7 @@ export default async function Clases({ searchParams }: { searchParams: Promise<P
     }
     if (buscado) {
       const donde = normalizar(
-        [u.materia, u.actividad, u.comision, u.docente, u.aula, u.area].filter(Boolean).join(" ")
+        [u.materia, u.actividad, u.comision, u.docente, u.acompanantes, u.aula, u.area].filter(Boolean).join(" ")
       );
       if (!donde.includes(buscado)) return false;
     }
@@ -193,40 +192,11 @@ export default async function Clases({ searchParams }: { searchParams: Promise<P
     <div className="flex min-h-screen flex-col">
       <RecordarFiltros valor={p.carrera !== undefined ? `${slug ?? "todas"}:${anio ?? ""}` : null} />
 
-      <header className="border-b border-zinc-200 bg-white dark:border-zinc-800 dark:bg-zinc-950">
-        <div className="mx-auto flex max-w-3xl items-center justify-between gap-3 px-4 py-3">
-          <Link href="/clases" className="flex min-w-0 items-center gap-2.5">
-            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-emerald-600 text-white">
-              <Building2 className="h-5 w-5" />
-            </span>
-            <span className="min-w-0 leading-tight">
-              <span className="block text-sm font-semibold tracking-wide">{NOMBRE}</span>
-              <span className="block text-[11px] leading-tight text-zinc-500 dark:text-zinc-400">
-                {NOMBRE_COMPLETO}
-              </span>
-            </span>
-          </Link>
-          <div className="flex shrink-0 items-center gap-1">
-            <AbrirEnPestana />
-            <BotonTema />
-            {admin ? (
-              <Link
-                href="/agenda"
-                className="rounded-lg px-2 py-1.5 text-xs text-zinc-500 transition hover:bg-zinc-100 hover:text-zinc-900 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-zinc-100"
-              >
-                Gestión
-              </Link>
-            ) : (
-              <Link
-                href="/ingresar"
-                className="rounded-lg px-2 py-1.5 text-xs text-zinc-500 transition hover:bg-zinc-100 hover:text-zinc-900 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-zinc-100"
-              >
-                Ingresar (gestión)
-              </Link>
-            )}
-          </div>
-        </div>
-      </header>
+      <EncabezadoPublico
+        seccion="clases"
+        conSesion={admin}
+        filtros={new URLSearchParams({ ...(slug && { carrera: slug }), ...(anio && { anio: String(anio) }) }).toString()}
+      />
 
       <main className="mx-auto w-full max-w-3xl flex-1 px-4 pb-10 pt-5">
         <h1 className="text-xl font-semibold">¿Dónde tengo clase?</h1>
@@ -348,7 +318,7 @@ export default async function Clases({ searchParams }: { searchParams: Promise<P
                 Ver esas fechas
               </button>
               <p className="col-span-2 text-xs text-zinc-500 dark:text-zinc-400">
-                Hasta {MAX_DIAS} días por vez. Sirve también para buscar fechas de exámenes.
+                Hasta {MAX_DIAS} días por vez. Las mesas de examen están juntas en «Exámenes finales», arriba.
               </p>
             </FormularioConsulta>
           </details>
@@ -547,7 +517,7 @@ function Clase({
   const detalle = [
     anios.length > 0 ? textoDeAnios(anios) : filtrandoAnio && u.area_tipo === "carrera" ? "Año sin indicar" : null,
     u.comision ? `Com. ${u.comision}` : null,
-    u.docente,
+    [u.docente, u.acompanantes].filter(Boolean).join("; "),
   ].filter(Boolean);
 
   return (

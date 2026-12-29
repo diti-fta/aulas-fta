@@ -28,6 +28,8 @@ function valoresIniciales(p: Params): ValoresIniciales {
     dias: dia >= 1 && dia <= 6 ? [dia] : undefined,
     hi: esHora(p.hi) ? p.hi : undefined,
     hf: esHora(p.hf) ? p.hf : undefined,
+    area: p.area && /^\d+$/.test(p.area) ? p.area : undefined,
+    examen: p.examen === "1",
   };
 }
 

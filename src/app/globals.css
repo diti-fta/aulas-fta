@@ -9,6 +9,17 @@
   color-scheme: dark;
 }
 
+/* En papel siempre es fondo blanco, aunque la persona use el modo oscuro. */
+@media print {
+  :root,
+  .dark {
+    color-scheme: light;
+  }
+  body {
+    background: white !important;
+  }
+}
+
 /* Las fechas suspendidas se ven rayadas en las grillas. */
 .rayado {
   background-image: repeating-linear-gradient(

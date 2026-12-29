@@ -91,7 +91,7 @@ export default async function SitioLayout({ children }: { children: React.ReactN
               )}
             </div>
           </div>
-          <Pestanas />
+          <Pestanas conSesion={admin} />
         </div>
       </header>
 

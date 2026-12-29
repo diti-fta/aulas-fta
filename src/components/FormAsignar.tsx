@@ -5,7 +5,7 @@ import { startTransition, useActionState, useEffect, useMemo, useRef, useState }
 import { AlertTriangle, CalendarRange, CheckCircle2, CalendarDays, Search } from "lucide-react";
 import { crearAsignacion, type ResultadoAsignar } from "@/app/acciones";
 import type { Persona } from "@/components/CampoInvitados";
-import { DIAS_CORTOS, DIAS, fechasDelDia, esFecha } from "@/lib/fechas";
+import { DIAS_CORTOS, DIAS, fechasDelDia, esFecha, finDeExamen } from "@/lib/fechas";
 import { botonPrimario, campo, etiqueta, tarjeta } from "@/components/ui";
 import { CasillaPublica } from "@/components/CasillaPublica";
 import { CasillaExamen, useHorario } from "@/components/CasillaExamen";
@@ -24,6 +24,9 @@ export type ValoresIniciales = {
   dias?: number[];
   hi?: string;
   hf?: string;
+  /** Desde «Exámenes»: la carrera elegida y la casilla ya marcada. */
+  area?: string;
+  examen?: boolean;
 };
 
 const CLAVE_RANGO = "aulas:rango-serie";
@@ -51,11 +54,14 @@ export function FormAsignar({
 
   const [tipo, setTipo] = useState<"especifica" | "recurrente">(inicial.tipo ?? "especifica");
   // Con una sola carrera o área a cargo, ya viene elegida.
-  const [areaId, setAreaId] = useState(areas.length === 1 ? String(areas[0].id) : "");
+  const [areaId, setAreaId] = useState(
+    areas.length === 1 ? String(areas[0].id) : areas.some((a) => String(a.id) === inicial.area) ? inicial.area! : ""
+  );
   const [materiaId, setMateriaId] = useState("");
   const [actividad, setActividad] = useState("");
   const [comision, setComision] = useState("");
   const [docente, setDocente] = useState("");
+  const [acompanantes, setAcompanantes] = useState("");
   const [observaciones, setObservaciones] = useState("");
   // null = lo que corresponde al área: visible si es una carrera.
   const [publicaElegida, setPublicaElegida] = useState<boolean | null>(null);
@@ -64,7 +70,11 @@ export function FormAsignar({
   const [desde, setDesde] = useState(inicial.desde ?? "");
   const [hasta, setHasta] = useState(inicial.hasta ?? "");
   const [dias, setDias] = useState<number[]>(inicial.dias ?? []);
-  const { hi, hf, examen, cambiarInicio, cambiarFin, cambiarExamen } = useHorario(inicial.hi ?? "08:00", inicial.hf ?? "10:00");
+  const { hi, hf, examen, cambiarInicio, cambiarFin, cambiarExamen } = useHorario(
+    inicial.hi ?? "08:00",
+    inicial.hf ?? (inicial.examen ? finDeExamen(inicial.hi ?? "08:00") : "10:00"),
+    inicial.examen
+  );
 
   // Al cargar el cuatrimestre se repite el mismo rango muchas veces: se
   // recuerda el último en este navegador.
@@ -254,17 +264,32 @@ export function FormAsignar({
             </div>
             <div>
               <label htmlFor="docente" className={etiqueta}>
-                {esExamen ? "Mesa examinadora" : "Docente o responsable"}
+                {esExamen ? "Preside la mesa" : "Docente o responsable"}
               </label>
               <input
                 id="docente"
                 name="docente"
                 value={docente}
                 onChange={(e) => setDocente(e.target.value)}
-                placeholder={esExamen ? "Presidente y acompañantes" : undefined}
+                placeholder={esExamen ? "Apellido, Nombre" : undefined}
                 className={campo}
               />
             </div>
+            {esExamen && (
+              <div className="sm:col-span-2">
+                <label htmlFor="acompanantes" className={etiqueta}>
+                  Acompañantes
+                </label>
+                <input
+                  id="acompanantes"
+                  name="acompanantes"
+                  value={acompanantes}
+                  onChange={(e) => setAcompanantes(e.target.value)}
+                  placeholder="Apellido, Nombre; Apellido, Nombre"
+                  className={campo}
+                />
+              </div>
+            )}
           </div>
 
           <div>

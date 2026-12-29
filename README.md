@@ -19,6 +19,11 @@ de 2025), cuyo export crudo quedó en `../anything/` como respaldo.
 - **Detalle de una asignación**: mover una sola fecha a otra aula u horario,
   suspenderla, reactivarla, editar la serie desde una fecha en adelante, o
   eliminarla.
+- **Exámenes** (con contraseña, `/mesas`): las mesas de examen de cada carrera.
+  Se cargan una por una o desde un Excel, se revisan y la coordinación las
+  publica.
+- **Exámenes finales** (pública, `/examenes`): lo que publicó cada carrera, por
+  llamado, con versión para imprimir.
 - **Pantalla** (`/pantalla`): para el televisor de la entrada. Lo que queda del
   día, letra grande. Se refresca sola cada minuto y pasa de página cada 15 s sin
   usar JavaScript.
@@ -56,6 +61,23 @@ el aula. Una clase no puede pisarse con nada, tampoco con un examen.
   (`exigirAdmin()`): esconder botones no alcanza.
 - Casi todo funciona sin JavaScript (filtros y avisos viajan en la dirección).
   El formulario de asignación sí lo necesita.
+
+## Exámenes finales
+
+Una mesa de examen es una asignación común con la casilla «Examen final»: ocupa
+su aula y se modifica en su ficha. `docente` es quien preside y `acompanantes`,
+los vocales. Lo demás está en `src/lib/mesas.ts` y `src/lib/turnos.ts`:
+
+- Los **turnos** y sus **llamados** (Administración → Turnos de examen) son del
+  calendario académico, iguales para todas las carreras. Cada mesa queda en su
+  llamado por la fecha.
+- Cada carrera **publica** sus mesas de un turno todas juntas. Hasta entonces, el
+  aula está reservada pero los estudiantes no las ven en ningún lado. Las de un
+  turno **especial** (mayo, septiembre) no se publican nunca.
+- El **Excel** se revisa antes de cargar y nada se duplica: se puede corregir y
+  subir entero otra vez. Lo que ya está cargado no se modifica desde el Excel.
+  Se lee y se escribe con `src/lib/xlsx.ts`, sin dependencias.
+- Las listas de mesas tienen nombres de docentes: no van al repositorio.
 
 ## Copias de seguridad
 

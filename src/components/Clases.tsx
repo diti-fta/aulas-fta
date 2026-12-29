@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Check, Share2 } from "lucide-react";
+import { Check, Printer, Share2 } from "lucide-react";
 import { COOKIE_FILTROS } from "@/lib/clases";
 import { ATRIBUTOS_EMBEBIDA, estaEmbebida } from "@/lib/embebida";
 
@@ -33,15 +33,17 @@ export function RecordarFiltros({ valor }: { valor: string | null }) {
 export function FormularioConsulta({
   children,
   className,
+  ruta = "/clases",
 }: {
   children: React.ReactNode;
   className?: string;
+  ruta?: "/clases" | "/examenes";
 }) {
   const router = useRouter();
   return (
     <form
       method="get"
-      action="/clases"
+      action={ruta}
       className={className}
       onSubmit={(e) => {
         e.preventDefault();
@@ -49,7 +51,7 @@ export function FormularioConsulta({
         for (const [clave, v] of new FormData(e.currentTarget)) {
           if (typeof v === "string" && v.trim() !== "") datos.set(clave, v.trim());
         }
-        router.push(`/clases${datos.size ? `?${datos}` : ""}`);
+        router.push(`${ruta}${datos.size ? `?${datos}` : ""}`);
       }}
     >
       {children}
@@ -94,6 +96,20 @@ export function BotonCompartir({ ruta, titulo }: { ruta: string; titulo: string 
     >
       {copiado ? <Check className="h-4 w-4" /> : <Share2 className="h-4 w-4" />}
       {copiado ? "Enlace copiado" : "Compartir"}
+    </button>
+  );
+}
+
+/** Imprime o guarda como PDF: la página tiene una versión aparte para el papel. */
+export function BotonImprimir() {
+  return (
+    <button
+      type="button"
+      onClick={() => window.print()}
+      className="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-sm font-medium text-emerald-700 transition hover:bg-emerald-50 dark:text-emerald-300 dark:hover:bg-emerald-950/60"
+    >
+      <Printer className="h-4 w-4" />
+      Imprimir o guardar PDF
     </button>
   );
 }

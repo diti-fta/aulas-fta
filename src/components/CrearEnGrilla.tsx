@@ -591,10 +591,18 @@ function DialogoNueva({
           </div>
           <div>
             <label htmlFor="n-docente" className={etiqueta}>
-              {esExamen ? "Mesa examinadora" : "Docente o responsable"}
+              {esExamen ? "Preside la mesa" : "Docente o responsable"}
             </label>
-            <input id="n-docente" name="docente" placeholder={esExamen ? "Presidente y acompañantes" : undefined} className={campo} />
+            <input id="n-docente" name="docente" placeholder={esExamen ? "Apellido, Nombre" : undefined} className={campo} />
           </div>
+          {esExamen && (
+            <div className="col-span-2">
+              <label htmlFor="n-acompanantes" className={etiqueta}>
+                Acompañantes
+              </label>
+              <input id="n-acompanantes" name="acompanantes" placeholder="Apellido, Nombre; Apellido, Nombre" className={campo} />
+            </div>
+          )}
         </div>
 
         <CasillaPublica marcada={publicaElegida ?? area?.tipo !== "secretaria"} alCambiar={setPublicaElegida} />

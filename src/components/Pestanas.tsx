@@ -2,19 +2,21 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { CalendarDays, PlusCircle, Search } from "lucide-react";
+import { CalendarDays, ClipboardList, PlusCircle, Search } from "lucide-react";
 
 const PESTANAS = [
   { href: "/asignar", texto: "Asignar aula", Icono: PlusCircle },
   { href: "/disponibilidad", texto: "Disponibilidad", Icono: Search },
   { href: "/agenda", texto: "Agenda", Icono: CalendarDays },
 ];
+/** Solo con sesión: las mesas sin publicar no son para todos. */
+const EXAMENES = { href: "/mesas", texto: "Exámenes", Icono: ClipboardList };
 
-export function Pestanas() {
+export function Pestanas({ conSesion }: { conSesion: boolean }) {
   const ruta = usePathname();
   return (
     <nav className="-mb-px flex gap-1 overflow-x-auto" aria-label="Secciones">
-      {PESTANAS.map(({ href, texto, Icono }) => {
+      {(conSesion ? [...PESTANAS, EXAMENES] : PESTANAS).map(({ href, texto, Icono }) => {
         const activa =
           ruta === href ||
           ruta.startsWith(`${href}/`) ||

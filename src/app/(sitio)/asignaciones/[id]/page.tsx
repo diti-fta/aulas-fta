@@ -100,8 +100,18 @@ export default async function DetalleAsignacion({
             <h1 className="mt-1 text-xl font-semibold">{titulo(a)}</h1>
             {!a.publica && (
               <p className="mt-1.5 inline-flex items-center gap-1.5 rounded-full bg-zinc-100 px-2.5 py-0.5 text-xs font-medium text-zinc-600 dark:bg-zinc-800 dark:text-zinc-300">
-                <EyeOff className="h-3.5 w-3.5" />
-                Interna: no la ven los estudiantes
+                <EyeOff className="h-3.5 w-3.5 shrink-0" />
+                {a.publica_marcada ? (
+                  <span>
+                    Los estudiantes no la ven:{" "}
+                    <Link href={`/mesas?carrera=${a.area_id}&llamado=${a.llamado_id}`} className="underline underline-offset-2">
+                      las mesas de ese turno
+                    </Link>{" "}
+                    no están publicadas
+                  </span>
+                ) : (
+                  "Interna: no la ven los estudiantes"
+                )}
               </p>
             )}
             <p className="mt-1 text-sm text-zinc-600 dark:text-zinc-300">
@@ -121,7 +131,8 @@ export default async function DetalleAsignacion({
 
         <dl className="mt-4 grid gap-x-6 gap-y-2 text-sm sm:grid-cols-2 lg:grid-cols-4">
           <Dato titulo="Comisión" valor={a.comision} />
-          <Dato titulo={a.examen ? "Mesa examinadora" : "Docente o responsable"} valor={a.docente} />
+          <Dato titulo={a.examen ? "Preside la mesa" : "Docente o responsable"} valor={a.docente} />
+          {a.examen && <Dato titulo="Acompañantes" valor={a.acompanantes} />}
           <Dato
             titulo={a.area_tipo === "carrera" ? "Coordinación de la carrera" : "Responsable del área"}
             valor={[a.responsable, a.email].filter(Boolean).join(" · ") || null}
@@ -222,15 +233,21 @@ export default async function DetalleAsignacion({
                   <input id="e-comision" name="comision" defaultValue={a.comision ?? ""} className={campo} />
                 </div>
                 <div>
-                  <label className={etiqueta} htmlFor="e-docente">{a.examen ? "Mesa examinadora" : "Docente o responsable"}</label>
+                  <label className={etiqueta} htmlFor="e-docente">{a.examen ? "Preside la mesa" : "Docente o responsable"}</label>
                   <input id="e-docente" name="docente" defaultValue={a.docente ?? ""} className={campo} />
                 </div>
+                {a.examen && (
+                  <div>
+                    <label className={etiqueta} htmlFor="e-acompanantes">Acompañantes</label>
+                    <input id="e-acompanantes" name="acompanantes" defaultValue={a.acompanantes ?? ""} placeholder="Apellido, Nombre; Apellido, Nombre" className={campo} />
+                  </div>
+                )}
                 <div>
                   <label className={etiqueta} htmlFor="e-obs">Observaciones</label>
                   <input id="e-obs" name="observaciones" defaultValue={a.observaciones ?? ""} className={campo} />
                 </div>
                 <div className="flex flex-wrap gap-x-10 gap-y-4 sm:col-span-2 lg:col-span-3">
-                  <CasillaPublica inicial={a.publica} />
+                  <CasillaPublica inicial={a.publica_marcada} />
                   {a.tipo === "especifica" && a.fecha_inicio >= hoyStr && (a.area_tipo === "carrera" || a.examen) && (
                     <CasillaExamen inicial={a.examen} />
                   )}

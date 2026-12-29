@@ -8,7 +8,7 @@
  * Al cambiar estas sentencias hay que subir SCHEMA_VERSION: si no, la
  * migración no llega a las bases que ya existen.
  */
-export const SCHEMA_VERSION = 6;
+export const SCHEMA_VERSION = 7;
 
 export const SCHEMA_STATEMENTS = [
   // Necesaria para que la base misma impida dos usos del mismo aula que se
@@ -240,6 +240,73 @@ export const SCHEMA_STATEMENTS = [
          FROM asignaciones a WHERE a.id = o.asignacion_id AND a.examen;
      END IF;
    END $$`,
+
+  /* ---------- turnos de examen (versión 7) ---------- */
+
+  // Un turno («Febrero y marzo de 2027») tiene uno o más llamados, cada uno
+  // con sus fechas de inscripción y de mesas. Son de toda la facultad: salen
+  // del calendario académico. Los especiales (mayo, septiembre) reservan aulas
+  // como cualquiera, pero sus mesas no se publican.
+  `CREATE TABLE IF NOT EXISTS turnos (
+     id         SERIAL PRIMARY KEY,
+     nombre     TEXT NOT NULL UNIQUE,
+     especial   BOOLEAN NOT NULL DEFAULT FALSE,
+     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+   )`,
+
+  // Dos llamados no comparten fechas (lo controla la app al guardarlos): así,
+  // por la fecha de una mesa se sabe de cuál es.
+  `CREATE TABLE IF NOT EXISTS llamados (
+     id                SERIAL PRIMARY KEY,
+     turno_id          INTEGER NOT NULL REFERENCES turnos(id) ON DELETE CASCADE,
+     numero            INTEGER NOT NULL CHECK (numero BETWEEN 1 AND 3),
+     inscripcion_desde DATE,
+     inscripcion_hasta DATE,
+     mesas_desde       DATE NOT NULL,
+     mesas_hasta       DATE NOT NULL,
+     UNIQUE (turno_id, numero),
+     CHECK (inscripcion_hasta >= inscripcion_desde),
+     CHECK (mesas_hasta >= mesas_desde)
+   )`,
+
+  // Cada carrera publica sus mesas del turno cuando las tiene cerradas. Hasta
+  // entonces los estudiantes no las ven (el aula figura como «Reservado»).
+  // `notas` es la información que la carrera agrega para sus estudiantes.
+  `CREATE TABLE IF NOT EXISTS turno_areas (
+     turno_id     INTEGER NOT NULL REFERENCES turnos(id) ON DELETE CASCADE,
+     area_id      INTEGER NOT NULL REFERENCES areas(id) ON DELETE CASCADE,
+     publicado_at TIMESTAMPTZ,
+     notas        TEXT,
+     PRIMARY KEY (turno_id, area_id)
+   )`,
+
+  // El llamado de cada mesa, y sus acompañantes (en un examen, `docente` es
+  // quien preside). Va en un bloque para que las fechas de febrero y marzo de
+  // 2027 se carguen una sola vez, aunque después se borren o se cambien.
+  `DO $$
+   BEGIN
+     IF NOT EXISTS (
+       SELECT 1 FROM information_schema.columns
+        WHERE table_schema = current_schema() AND table_name = 'asignaciones' AND column_name = 'llamado_id'
+     ) THEN
+       ALTER TABLE asignaciones ADD COLUMN IF NOT EXISTS acompanantes TEXT;
+       ALTER TABLE asignaciones ADD COLUMN llamado_id INTEGER REFERENCES llamados(id);
+       INSERT INTO turnos (nombre) VALUES ('Febrero y marzo de 2027') ON CONFLICT DO NOTHING;
+       INSERT INTO llamados (turno_id, numero, inscripcion_desde, inscripcion_hasta, mesas_desde, mesas_hasta)
+       SELECT t.id, v.numero, v.a::date, v.b::date, v.c::date, v.d::date
+         FROM turnos t,
+              (VALUES (1, '2027-02-03', '2027-02-10', '2027-02-15', '2027-02-20'),
+                      (2, '2027-02-24', '2027-02-26', '2027-03-01', '2027-03-06')) AS v(numero, a, b, c, d)
+        WHERE t.nombre = 'Febrero y marzo de 2027'
+       ON CONFLICT DO NOTHING;
+       UPDATE asignaciones a SET llamado_id = l.id
+         FROM llamados l, areas ar
+        WHERE a.examen AND ar.id = a.area_id AND ar.tipo = 'carrera'
+          AND a.fecha_inicio BETWEEN l.mesas_desde AND l.mesas_hasta;
+     END IF;
+   END $$`,
+
+  `CREATE INDEX IF NOT EXISTS asignaciones_llamado_idx ON asignaciones (llamado_id)`,
 
   /* ---------- datos iniciales (solo si la tabla está vacía) ---------- */
 

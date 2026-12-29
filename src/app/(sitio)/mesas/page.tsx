@@ -1,0 +1,414 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import { redirect } from "next/navigation";
+import { AlertTriangle, Download, Eye, EyeOff, Info, Plus, Send, Trash2 } from "lucide-react";
+import { usuarioActual } from "@/lib/auth";
+import { areasPermitidas, puedeAulasYFeriados } from "@/lib/permisos";
+import { listarAreas, listarMaterias, mesasDeTurno, type Ocurrencia } from "@/lib/datos";
+import { aniosDeClase, comisionesDe, comisionesEn, nombreCorto, slugCarrera, textoDeAnios } from "@/lib/clases";
+import { fechaConDia, hoy, periodo } from "@/lib/fechas";
+import { avisosDeCruces, cuantasMesas, nombreDeMesa, ordinal, paraCruzar } from "@/lib/mesas";
+import { listarTurnos, publicacionesDe, turnoActual, type Turno } from "@/lib/turnos";
+import { momentoLegible } from "@/lib/registro";
+import { borrarMesas, guardarNotas, ocultarMesas, publicarMesas } from "./acciones";
+import { Aviso } from "@/components/Aviso";
+import { CargarMesas } from "@/components/CargarMesas";
+import { Contacto } from "@/components/Contacto";
+import { SelectQueEnvia } from "@/components/EnvioAutomatico";
+import { botonPeligro, botonPrimario, botonSecundario, campo, etiqueta, tarjeta } from "@/components/ui";
+
+export const metadata: Metadata = { title: "Exámenes" };
+export const dynamic = "force-dynamic";
+
+type Params = Record<string, string | undefined>;
+
+/**
+ * Las mesas de examen de una carrera, para su coordinación: cargarlas desde un
+ * Excel, revisarlas y publicarlas. Cada mesa es una asignación común, con su
+ * aula reservada, así que se modifica en su ficha.
+ */
+export default async function Mesas({ searchParams }: { searchParams: Promise<Params> }) {
+  const p = await searchParams;
+  const usuario = await usuarioActual();
+  if (!usuario) redirect("/ingresar?siguiente=/mesas");
+
+  const [turnos, areas] = await Promise.all([listarTurnos(), listarAreas(true)]);
+  const carreras = areasPermitidas(usuario, areas)
+    .filter((a) => a.tipo === "carrera")
+    .sort((a, b) => nombreCorto(a.nombre).localeCompare(nombreCorto(b.nombre), "es"));
+  const turno =
+    turnos.find((t) => String(t.id) === p.turno || t.llamados.some((l) => String(l.id) === p.llamado)) ??
+    turnoActual(turnos, hoy());
+
+  if (carreras.length === 0 || !turno) {
+    return (
+      <div className={`${tarjeta} mx-auto max-w-md p-6 text-sm`}>
+        <h1 className="font-semibold">Exámenes</h1>
+        <p className="mt-2 text-zinc-600 dark:text-zinc-300">
+          {carreras.length === 0 ? (
+            <>
+              Las mesas de examen las maneja la coordinación de cada carrera, y tu cuenta no tiene ninguna a cargo. Si
+              falta, escribile a <Contacto />.
+            </>
+          ) : puedeAulasYFeriados(usuario) ? (
+            <>
+              Todavía no hay turnos de examen.{" "}
+              <Link href="/admin/turnos" className="font-medium text-emerald-700 hover:underline dark:text-emerald-400">
+                Agregar uno
+              </Link>
+            </>
+          ) : (
+            "Todavía no hay turnos de examen. Los carga la Secretaría Académica."
+          )}
+        </p>
+      </div>
+    );
+  }
+
+  const carrera = carreras.find((c) => String(c.id) === p.carrera) ?? carreras[0];
+  const [todas, publicaciones, materias] = await Promise.all([
+    mesasDeTurno(turno.id),
+    publicacionesDe(turno.id),
+    listarMaterias(true),
+  ]);
+  const mesas = todas.filter((m) => m.area_id === carrera.id);
+  const publicacion = publicaciones.get(carrera.id);
+  const publicada = Boolean(publicacion?.publicado_ms);
+  const base = `/mesas?turno=${turno.id}&carrera=${carrera.id}`;
+
+  /* ---------- filtros de la lista ---------- */
+  const anios = [...new Set(mesas.flatMap(aniosDeClase))].sort();
+  const comisiones = comisionesEn(mesas);
+  const anio = anios.includes(Number(p.anio)) ? Number(p.anio) : null;
+  const comision = comisiones.includes(p.comision ?? "") ? p.comision! : null;
+  const visibles = mesas.filter(
+    (m) => (!anio || aniosDeClase(m).includes(anio)) && (!comision || comisionesDe(m.comision).includes(comision))
+  );
+
+  const ocultos = (
+    <>
+      <input type="hidden" name="turno_id" value={turno.id} />
+      <input type="hidden" name="area_id" value={carrera.id} />
+      <input type="hidden" name="volver" value={base} />
+    </>
+  );
+  const vistaEstudiantes = `/examenes?carrera=${slugCarrera(carrera.nombre)}${publicada ? "" : `&previa=${turno.id}`}`;
+  const observaciones = paraRevisar(mesas, todas, turno);
+
+  return (
+    <div className="space-y-6">
+      <Aviso aviso={p.aviso} tipo={p.tipo} />
+
+      <div className="flex flex-wrap items-end justify-between gap-4">
+        <div>
+          <h1 className="text-xl font-semibold">Exámenes</h1>
+          <p className="mt-1 max-w-2xl text-sm text-zinc-500 dark:text-zinc-400">
+            Las mesas de examen de cada carrera. Se cargan con su aula reservada y los estudiantes las ven cuando la
+            coordinación las publica.
+          </p>
+        </div>
+        <form method="get" className="grid w-full gap-3 sm:w-auto sm:grid-cols-[15rem_15rem]">
+          <div>
+            <label className={etiqueta} htmlFor="f-turno">Turno</label>
+            <SelectQueEnvia id="f-turno" name="turno" key={`t${turno.id}`} defaultValue={turno.id} className={campo}>
+              {[...turnos].reverse().map((t) => (
+                <option key={t.id} value={t.id}>{t.nombre}</option>
+              ))}
+            </SelectQueEnvia>
+          </div>
+          <div>
+            <label className={etiqueta} htmlFor="f-carrera">Carrera</label>
+            <SelectQueEnvia id="f-carrera" name="carrera" key={`c${carrera.id}`} defaultValue={carrera.id} className={campo}>
+              {carreras.map((c) => (
+                <option key={c.id} value={c.id}>{nombreCorto(c.nombre)}</option>
+              ))}
+            </SelectQueEnvia>
+          </div>
+          <noscript>
+            <button type="submit" className={botonSecundario}>Ver</button>
+          </noscript>
+        </form>
+      </div>
+
+      {/* ------------------------------------------------ Estado */}
+      <section className={`${tarjeta} p-5`}>
+        <div className="flex flex-wrap items-start justify-between gap-4">
+          <div>
+            <h2 className="font-semibold">
+              {nombreCorto(carrera.nombre)} · {turno.nombre}
+            </h2>
+            <ul className="mt-1 space-y-0.5 text-sm text-zinc-600 dark:text-zinc-300">
+              {turno.llamados.map((l) => (
+                <li key={l.id}>
+                  {ordinal(l.numero)} llamado: mesas {periodo(l.mesas_desde, l.mesas_hasta)}
+                  {l.inscripcion_desde && l.inscripcion_hasta && `, inscripción ${periodo(l.inscripcion_desde, l.inscripcion_hasta)}`}
+                  {" · "}
+                  <strong>{cuantasMesas(mesas.filter((m) => m.llamado_id === l.id).length)}</strong>
+                </li>
+              ))}
+            </ul>
+          </div>
+          <p
+            className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-medium ${
+              publicada
+                ? "bg-emerald-100 text-emerald-900 dark:bg-emerald-950 dark:text-emerald-200"
+                : "bg-zinc-100 text-zinc-700 dark:bg-zinc-800 dark:text-zinc-300"
+            }`}
+          >
+            {publicada ? <Eye className="h-3.5 w-3.5" /> : <EyeOff className="h-3.5 w-3.5" />}
+            {turno.especial
+              ? "Turno especial: no se publica"
+              : publicada
+                ? `Publicadas el ${momentoLegible(publicacion?.publicado_ms)}`
+                : "Sin publicar: los estudiantes no las ven"}
+          </p>
+        </div>
+
+        <div className="mt-4 flex flex-wrap gap-2">
+          {mesas.length > 0 && !turno.especial && !publicada && (
+            <form action={publicarMesas}>
+              {ocultos}
+              <button type="submit" className={botonPrimario}>
+                <Send className="h-4 w-4" />
+                Publicar para estudiantes
+              </button>
+            </form>
+          )}
+          {mesas.length > 0 && !turno.especial && (
+            <Link href={vistaEstudiantes} className={botonSecundario}>
+              <Eye className="h-4 w-4" />
+              {publicada ? "Ver como estudiante" : "Ver cómo va a quedar"}
+            </Link>
+          )}
+          <Link
+            href={`/asignar?modo=fecha&examen=1&area=${carrera.id}&fecha=${turno.llamados[0].mesas_desde}`}
+            className={botonSecundario}
+          >
+            <Plus className="h-4 w-4" />
+            Agregar una mesa
+          </Link>
+          {mesas.length > 0 && (
+            <a href={`/mesas/excel?turno=${turno.id}&carrera=${carrera.id}`} className={botonSecundario}>
+              <Download className="h-4 w-4" />
+              Descargar Excel
+            </a>
+          )}
+          {publicada && (
+            <form action={ocultarMesas}>
+              {ocultos}
+              <button type="submit" className={botonSecundario}>
+                <EyeOff className="h-4 w-4" />
+                Dejar de publicar
+              </button>
+            </form>
+          )}
+        </div>
+      </section>
+
+      {/* ------------------------------------------------ Para revisar */}
+      {observaciones.length > 0 && (
+        <section className="rounded-xl border border-amber-300 bg-amber-50 px-5 py-4 text-sm text-amber-950 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-100">
+          <h2 className="flex items-center gap-2 font-semibold">
+            <AlertTriangle className="h-4 w-4" />
+            Para revisar ({observaciones.length})
+          </h2>
+          <ul className="mt-2 max-h-72 space-y-1.5 overflow-y-auto">
+            {observaciones.map((o, i) => (
+              <li key={i}>
+                <Link href={`/asignaciones/${o.asignacion_id}`} className="font-medium underline underline-offset-2">
+                  {o.mesa}
+                </Link>
+                <span className="block">{o.texto}</span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
+      {/* ------------------------------------------------ Excel */}
+      <CargarMesas
+        key={`${turno.id}-${carrera.id}`}
+        turnoId={turno.id}
+        areaId={carrera.id}
+        abiertaAlEntrar={mesas.length === 0}
+      >
+        <ol className="list-decimal space-y-1 pl-5 text-sm text-zinc-600 dark:text-zinc-300">
+          <li>
+            Descargá{" "}
+            <a
+              href={`/mesas/excel?turno=${turno.id}&carrera=${carrera.id}&modelo=1`}
+              className="font-medium text-emerald-700 hover:underline dark:text-emerald-400"
+            >
+              el modelo de Excel
+            </a>
+            , que ya trae las materias de la carrera, una vez por llamado. Si hay más de una comisión, copiá las filas.
+          </li>
+          <li>
+            Completá la fecha, la hora, el aula y la mesa examinadora. Si no ponés «Hasta», el examen dura una hora y
+            media. Lo que dejes sin fecha, hora ni aula no se carga.
+          </li>
+          <li>Subilo: antes de guardar, vas a ver qué se carga y qué hay que corregir.</li>
+        </ol>
+      </CargarMesas>
+
+      {/* ------------------------------------------------ Información */}
+      {!turno.especial && (
+        <details className={tarjeta}>
+          <summary className="flex cursor-pointer items-center gap-2 px-5 py-4 text-sm font-medium">
+            <Info className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
+            Información para estudiantes
+            <span className="font-normal text-zinc-500 dark:text-zinc-400">
+              {publicacion?.notas ? "· cargada" : "· requisitos, contactos, mesas a pedido"}
+            </span>
+          </summary>
+          <form action={guardarNotas} className="space-y-3 border-t border-zinc-200 p-5 dark:border-zinc-800">
+            {ocultos}
+            <label className="sr-only" htmlFor="notas">Información para estudiantes</label>
+            <textarea
+              id="notas"
+              name="notas"
+              rows={12}
+              maxLength={6000}
+              key={publicacion?.notas ?? ""}
+              defaultValue={publicacion?.notas ?? ""}
+              placeholder={"# Antes de inscribirte\n- Tenés que tener la matriculación anual al día.\n- Presentate con la libreta de estudiante."}
+              className={campo}
+            />
+            <p className="text-xs text-zinc-500 dark:text-zinc-400">
+              Aparece debajo de las mesas. Un renglón que empieza con «#» es un título y uno con «-», un punto de una
+              lista. Los correos y las direcciones se vuelven enlaces solos; para ponerle nombre a uno:
+              [Formulario](https://…).
+            </p>
+            <button type="submit" className={botonPrimario}>Guardar</button>
+          </form>
+        </details>
+      )}
+
+      {/* ------------------------------------------------ Lista */}
+      {mesas.length > 0 && (
+        <>
+          {(anios.length > 1 || comisiones.length > 1) && (
+            <form method="get" className="flex flex-wrap gap-3">
+              <input type="hidden" name="turno" value={turno.id} />
+              <input type="hidden" name="carrera" value={carrera.id} />
+              <SelectQueEnvia name="anio" key={`a${anio}`} defaultValue={anio ?? ""} aria-label="Año" className={`${campo} w-auto`}>
+                <option value="">Todos los años</option>
+                {anios.map((a) => (
+                  <option key={a} value={a}>{a}° año</option>
+                ))}
+              </SelectQueEnvia>
+              <SelectQueEnvia name="comision" key={`m${comision}`} defaultValue={comision ?? ""} aria-label="Comisión" className={`${campo} w-auto`}>
+                <option value="">Todas las comisiones</option>
+                {comisiones.map((c) => (
+                  <option key={c} value={c}>Comisión {c}</option>
+                ))}
+              </SelectQueEnvia>
+            </form>
+          )}
+          {turno.llamados.map((l) => (
+            <ListaDeMesas
+              key={l.id}
+              titulo={`${ordinal(l.numero)} llamado`}
+              mesas={visibles.filter((m) => m.llamado_id === l.id)}
+              faltan={
+                anio || comision
+                  ? []
+                  : materias
+                      .filter((m) => m.area_id === carrera.id && !mesas.some((x) => x.llamado_id === l.id && x.materia === m.nombre))
+                      .map((m) => m.nombre)
+              }
+            />
+          ))}
+
+          {!publicada && (
+            <details>
+              <summary className={`${botonSecundario} cursor-pointer text-red-700 dark:text-red-400`}>
+                <Trash2 className="h-4 w-4" />
+                Borrar todas las mesas
+              </summary>
+              <form action={borrarMesas} className="mt-3 flex flex-wrap items-center gap-3 rounded-lg bg-red-50 p-3 text-sm dark:bg-red-950/40">
+                {ocultos}
+                <label className="flex items-center gap-2">
+                  <input type="checkbox" name="confirmar" value="si" required className="h-4 w-4 accent-red-600" />
+                  Sí, borrar {cuantasMesas(mesas.length)} de {nombreCorto(carrera.nombre)} de este turno y liberar sus aulas. No
+                  se puede deshacer.
+                </label>
+                <button type="submit" className={botonPeligro}>Borrar</button>
+              </form>
+            </details>
+          )}
+        </>
+      )}
+    </div>
+  );
+}
+
+/** Lo que conviene mirar antes de publicar. No impide nada. */
+function paraRevisar(mesas: Ocurrencia[], todas: Ocurrencia[], turno: Turno) {
+  const activas = todas.filter((m) => m.estado === "activa").map(paraCruzar);
+  const salida: { asignacion_id: number; mesa: string; texto: string }[] = [];
+  const llamados = new Map(turno.llamados.map((l) => [l.id, l]));
+  // De dos mesas de la misma carrera alcanza con avisar una vez.
+  const lasOtras = (m: Ocurrencia) => activas.filter((o) => o.area_id !== m.area_id || m.id < Number(o.id));
+
+  for (const m of mesas) {
+    const anotar = (texto: string) =>
+      salida.push({ asignacion_id: m.asignacion_id, mesa: `${nombreDeMesa(m)}, ${fechaConDia(m.fecha)} ${m.hora_inicio}`, texto });
+    const l = llamados.get(m.llamado_id ?? 0);
+    if (m.estado === "cancelada") {
+      anotar(`Está suspendida${m.motivo ? ` (${m.motivo})` : ""}.`);
+      continue;
+    }
+    if (l && (m.fecha < l.mesas_desde || m.fecha > l.mesas_hasta)) anotar(`La fecha está fuera de las del ${ordinal(l.numero)} llamado.`);
+    if (!m.docente) anotar("Falta quién preside la mesa.");
+    if (!m.publica && !m.publica_marcada) anotar("Está marcada como interna: no se va a publicar.");
+    avisosDeCruces(paraCruzar(m), lasOtras(m)).forEach(anotar);
+  }
+  return salida;
+}
+
+function ListaDeMesas({ titulo, mesas, faltan }: { titulo: string; mesas: Ocurrencia[]; faltan: string[] }) {
+  return (
+    <section className={tarjeta}>
+      <h2 className="border-b border-zinc-200 px-5 py-3 text-sm font-semibold dark:border-zinc-800">
+        {titulo} <span className="font-normal text-zinc-500 dark:text-zinc-400">· {cuantasMesas(mesas.length)}</span>
+      </h2>
+      {mesas.length > 0 && (
+        <ul className="divide-y divide-zinc-100 dark:divide-zinc-800">
+          {mesas.map((m) => {
+            const anios = aniosDeClase(m);
+            return (
+              <li key={m.id}>
+                <Link
+                  href={`/asignaciones/${m.asignacion_id}`}
+                  className="grid gap-x-4 gap-y-0.5 px-5 py-2.5 text-sm transition hover:bg-zinc-50 sm:grid-cols-[8.5rem_minmax(0,1fr)_9rem_minmax(0,15rem)] dark:hover:bg-zinc-800/50"
+                >
+                  <span className={`tabular-nums ${m.estado === "cancelada" ? "text-zinc-400 line-through" : ""}`}>
+                    <span className="font-medium">{fechaConDia(m.fecha)}</span> {m.hora_inicio}
+                  </span>
+                  <span>
+                    <span className="font-medium">{nombreDeMesa({ ...m, comision: null })}</span>
+                    <span className="text-zinc-500 dark:text-zinc-400">
+                      {anios.length > 0 && ` · ${textoDeAnios(anios)}`}
+                      {m.comision && ` · com. ${m.comision}`}
+                    </span>
+                  </span>
+                  <span className="text-zinc-600 dark:text-zinc-300">{m.aula}</span>
+                  <span className="text-zinc-500 dark:text-zinc-400">{[m.docente, m.acompanantes].filter(Boolean).join("; ")}</span>
+                </Link>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+      {faltan.length > 0 && (
+        <details className="border-t border-zinc-200 px-5 py-3 text-sm dark:border-zinc-800">
+          <summary className="cursor-pointer text-zinc-600 dark:text-zinc-300">
+            {faltan.length === 1 ? "1 materia del plan no tiene mesa" : `${faltan.length} materias del plan no tienen mesa`}
+          </summary>
+          <p className="mt-1.5 text-zinc-500 dark:text-zinc-400">{faltan.join(" · ")}</p>
+        </details>
+      )}
+    </section>
+  );
+}

@@ -138,3 +138,10 @@ export function fechaConDia(fecha: string): string {
 export function capitalizar(texto: string): string {
   return texto.charAt(0).toUpperCase() + texto.slice(1);
 }
+
+/** «del 3 al 10 de febrero», «del 28 de febrero al 6 de marzo» o «el 4 de mayo». */
+export function periodo(desde: string, hasta: string): string {
+  if (desde === hasta) return `el ${diaYMes(desde)}`;
+  const inicio = desde.slice(0, 7) === hasta.slice(0, 7) ? String(partes(desde)[2]) : diaYMes(desde);
+  return `del ${inicio} al ${diaYMes(hasta)}`;
+}

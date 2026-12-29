@@ -69,10 +69,19 @@ export type Ocurrencia = {
   comision: string | null;
   docente: string | null;
   observaciones: string | null;
-  /** Si la ven los estudiantes (consulta de clases y pantalla del hall). */
+  /** Si hoy la ven los estudiantes (consulta de clases y pantalla del hall). */
   publica: boolean;
+  /**
+   * Lo que dice la casilla «Visible para estudiantes». Difiere de `publica` en
+   * una mesa de examen que la carrera todavía no publicó.
+   */
+  publica_marcada: boolean;
   /** Examen final: puede compartir el aula con otros exámenes. */
   examen: boolean;
+  /** Los demás integrantes de la mesa examinadora: `docente` la preside. */
+  acompanantes: string | null;
+  /** El llamado al que pertenece la mesa. */
+  llamado_id: number | null;
   /** Reserva interna vista sin sesión: los datos ya vienen borrados. */
   oculta?: true;
 };
@@ -91,8 +100,12 @@ export type Asignacion = {
   comision: string | null;
   docente: string | null;
   observaciones: string | null;
+  /** Ver `Ocurrencia`. */
   publica: boolean;
+  publica_marcada: boolean;
   examen: boolean;
+  acompanantes: string | null;
+  llamado_id: number | null;
   aula_id: number;
   aula: string;
   dia_semana: number | null;
@@ -177,7 +190,18 @@ export async function feriadosEntre(desde: string, hasta: string): Promise<Map<s
 /* ---------- usos de aulas ---------- */
 
 /** Si la reserva es para estudiantes: lo que se marcó o, si nada, lo que corresponde al área. */
-const PUBLICA = `COALESCE(a.publica, ar.tipo = 'carrera')`;
+const PUBLICA_MARCADA = `COALESCE(a.publica, ar.tipo = 'carrera')`;
+
+/**
+ * Si la ven hoy. Una mesa de examen de un llamado espera, además, a que su
+ * carrera publique el turno. Las de un turno especial no se publican nunca.
+ */
+const PUBLICA = `(${PUBLICA_MARCADA} AND (a.llamado_id IS NULL OR EXISTS (
+  SELECT 1
+    FROM llamados l
+    JOIN turnos t ON t.id = l.turno_id AND NOT t.especial
+    JOIN turno_areas ta ON ta.turno_id = t.id AND ta.area_id = a.area_id
+   WHERE l.id = a.llamado_id AND ta.publicado_at IS NOT NULL)))`;
 
 const COLUMNAS_OCURRENCIA = `
   o.id, o.asignacion_id,
@@ -189,7 +213,8 @@ const COLUMNAS_OCURRENCIA = `
   a.aula_id AS aula_habitual_id, auh.nombre AS aula_habitual,
   a.tipo, a.area_id, ar.nombre AS area, ar.tipo AS area_tipo, ar.responsable,
   m.nombre AS materia, m.anio, a.actividad, a.comision, a.docente, a.observaciones,
-  ${PUBLICA} AS publica, a.examen
+  ${PUBLICA} AS publica, ${PUBLICA_MARCADA} AS publica_marcada,
+  a.examen, a.acompanantes, a.llamado_id
 `;
 
 const ORIGEN_OCURRENCIA = `
@@ -233,6 +258,18 @@ export async function ocupacionEn(fechas: string[], inicio: string, fin: string)
   )) as Ocurrencia[];
 }
 
+/** Las mesas de examen de un turno: de una carrera o, sin `areaId`, de todas. */
+export async function mesasDeTurno(turnoId: number, areaId: number | null = null): Promise<Ocurrencia[]> {
+  await ensureSchema();
+  return (await sql(
+    `SELECT ${COLUMNAS_OCURRENCIA} ${ORIGEN_OCURRENCIA}
+      WHERE a.llamado_id IN (SELECT l.id FROM llamados l WHERE l.turno_id = $1::int)
+        AND ($2::int IS NULL OR a.area_id = $2::int)
+      ORDER BY o.fecha, o.hora_inicio, au.orden, COALESCE(m.nombre, a.actividad), a.comision`,
+    [turnoId, areaId]
+  )) as Ocurrencia[];
+}
+
 export async function ocurrenciasDeAsignacion(id: number): Promise<Ocurrencia[]> {
   await ensureSchema();
   return (await sql(
@@ -258,7 +295,8 @@ const COLUMNAS_ASIGNACION = `
   a.id, a.tipo, a.area_id, ar.nombre AS area, ar.tipo AS area_tipo,
   ar.responsable, ar.email,
   a.materia_id, m.nombre AS materia, a.actividad, a.comision, a.docente,
-  a.observaciones, ${PUBLICA} AS publica, a.examen, a.aula_id, au.nombre AS aula, a.dia_semana,
+  a.observaciones, ${PUBLICA} AS publica, ${PUBLICA_MARCADA} AS publica_marcada,
+  a.examen, a.acompanantes, a.llamado_id, a.aula_id, au.nombre AS aula, a.dia_semana,
   to_char(a.fecha_inicio, 'YYYY-MM-DD') AS fecha_inicio,
   to_char(a.fecha_fin, 'YYYY-MM-DD') AS fecha_fin,
   to_char(a.hora_inicio, 'HH24:MI') AS hora_inicio,
@@ -304,7 +342,7 @@ export async function listarAsignaciones(filtros: {
              OR EXISTS (SELECT 1 FROM ocurrencias o
                          WHERE o.asignacion_id = a.id AND o.aula_id = $3::int))
         AND ($4::text IS NULL OR m.nombre ILIKE $4 OR a.actividad ILIKE $4
-             OR a.comision ILIKE $4 OR a.docente ILIKE $4)
+             OR a.comision ILIKE $4 OR a.docente ILIKE $4 OR a.acompanantes ILIKE $4)
         AND ($5::boolean = FALSE OR a.fecha_fin >= $1::date)
         AND ($6::boolean = FALSE OR ${PUBLICA})
       ORDER BY ar.nombre, COALESCE(m.nombre, a.actividad), a.dia_semana NULLS FIRST,
@@ -339,9 +377,11 @@ function sinDetalle(u: Ocurrencia): Ocurrencia {
     actividad: "Reservado",
     comision: null,
     docente: null,
+    acompanantes: null,
     observaciones: null,
     motivo: null,
     examen: false,
+    llamado_id: null,
     oculta: true,
   };
 }

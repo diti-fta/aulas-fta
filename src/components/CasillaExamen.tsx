@@ -49,11 +49,11 @@ export function CasillaExamen({
  * pone a hora y media del inicio y lo sigue mientras nadie lo toque a mano. Al
  * desmarcarla vuelve el que estaba.
  */
-export function useHorario(inicioInicial: string, finInicial: string) {
+export function useHorario(inicioInicial: string, finInicial: string, examenInicial = false) {
   const [hi, setHi] = useState(inicioInicial);
   const [hf, setHf] = useState(finInicial);
-  const [examen, setExamen] = useState(false);
-  const [automatico, setAutomatico] = useState(false);
+  const [examen, setExamen] = useState(examenInicial);
+  const [automatico, setAutomatico] = useState(examenInicial);
   const previo = useRef(finInicial);
 
   return {

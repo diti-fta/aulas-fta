@@ -60,6 +60,32 @@ export function textoDeAnios(anios: number[]): string {
   return `${partes.length ? `${partes.join(", ")} y ` : ""}${ultimo} año`;
 }
 
+/**
+ * Las comisiones de una mesa o clase que junta a varias: «1 y 2», «C1-C2-C3»,
+ * «1 a 6», «A y B». «C1» y «1» son la misma. Lo que no se entiende queda como
+ * está escrito, como una sola.
+ */
+export function comisionesDe(texto: string | null): string[] {
+  const escrito = texto?.trim();
+  if (!escrito) return [];
+  const desdeHasta = (de: string, a: string) =>
+    Array.from({ length: Math.max(0, Math.min(Number(a), 30) - Number(de) + 1) }, (_, i) => Number(de) + i).join(" ");
+  const partes = escrito
+    .replace(/^C?(\d{1,2})\s*[-–]\s*C?(\d{1,2})$/i, (_, de, a) => desdeHasta(de, a))
+    .replace(/\bC?(\d{1,2})\s+al?\s+C?(\d{1,2})\b/gi, (_, de, a) => desdeHasta(de, a))
+    .split(/[\s,;/+–-]+/)
+    .filter((p) => p && !/^[ye]$/i.test(p));
+  if (partes.length === 0 || !partes.every((p) => /^(C?\d{1,2}|[A-Z])$/i.test(p))) return [escrito];
+  return [...new Set(partes.map((p) => p.toUpperCase().replace(/^C(?=\d)/, "")))];
+}
+
+/** Las comisiones que aparecen en una lista, para elegir una. */
+export function comisionesEn(lista: { comision: string | null }[]): string[] {
+  return [...new Set(lista.flatMap((x) => comisionesDe(x.comision)))].sort((a, b) =>
+    a.localeCompare(b, "es", { numeric: true })
+  );
+}
+
 /** El nombre sin el «(2° año)», que ya se muestra aparte. */
 export function sinMarcaDeAnio(texto: string): string {
   return texto.replace(MARCA_ANIO, "").trim();
