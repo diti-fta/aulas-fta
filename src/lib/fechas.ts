@@ -12,6 +12,8 @@ export const ZONA = "America/Argentina/Cordoba";
 export const HORA_APERTURA = "07:00";
 export const HORA_CIERRE = "23:00";
 export const DURACION_MINIMA_MIN = 60;
+/** Lo que se propone para un examen final; se puede cambiar en cada uno. */
+export const DURACION_EXAMEN_MIN = 90;
 
 export const DIAS = ["", "Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado", "Domingo"];
 /** En plural: «los martes», «los sábados». */
@@ -106,6 +108,12 @@ export function diaYMes(fecha: string, conAnio = false): string {
 export function minutos(hora: string): number {
   const [h, m] = hora.split(":").map(Number);
   return h * 60 + m;
+}
+
+/** A qué hora termina un examen que empieza a esa hora, si dura lo habitual. */
+export function finDeExamen(inicio: string): string {
+  const fin = Math.min(minutos(inicio) + DURACION_EXAMEN_MIN, minutos(HORA_CIERRE));
+  return `${String(Math.floor(fin / 60)).padStart(2, "0")}:${String(fin % 60).padStart(2, "0")}`;
 }
 
 /** «jueves 11 de marzo» (con el año si se pide). */

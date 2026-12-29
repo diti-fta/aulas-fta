@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { AlertTriangle, ArrowLeft, Ban, CalendarCheck2, EyeOff, Lock, MoveRight, Pencil, RotateCcw, Trash2 } from "lucide-react";
+import { AlertTriangle, Ban, CalendarCheck2, EyeOff, Lock, MoveRight, Pencil, RotateCcw, Trash2 } from "lucide-react";
 import { usuarioActual } from "@/lib/auth";
 import { areasPermitidas, puedeArea } from "@/lib/permisos";
 import { historialDe, momentoLegible } from "@/lib/registro";
@@ -37,6 +37,8 @@ import {
   tarjeta,
 } from "@/components/ui";
 import { CasillaPublica } from "@/components/CasillaPublica";
+import { CasillaExamen } from "@/components/CasillaExamen";
+import { CampoVolver, Volver } from "@/components/Volver";
 
 export const metadata: Metadata = { title: "Asignación" };
 export const dynamic = "force-dynamic";
@@ -85,10 +87,7 @@ export default async function DetalleAsignacion({
     <div className="space-y-6">
       <Aviso aviso={sp.aviso} tipo={sp.tipo} />
 
-      <Link href="/agenda" className="inline-flex items-center gap-1.5 text-sm text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100">
-        <ArrowLeft className="h-4 w-4" />
-        Agenda
-      </Link>
+      <Volver />
 
       {/* ------------------------------------------------ Encabezado */}
       <section className={`${tarjeta} p-5`}>
@@ -122,7 +121,7 @@ export default async function DetalleAsignacion({
 
         <dl className="mt-4 grid gap-x-6 gap-y-2 text-sm sm:grid-cols-2 lg:grid-cols-4">
           <Dato titulo="Comisión" valor={a.comision} />
-          <Dato titulo="Docente o responsable" valor={a.docente} />
+          <Dato titulo={a.examen ? "Mesa examinadora" : "Docente o responsable"} valor={a.docente} />
           <Dato
             titulo={a.area_tipo === "carrera" ? "Coordinación de la carrera" : "Responsable del área"}
             valor={[a.responsable, a.email].filter(Boolean).join(" · ") || null}
@@ -223,15 +222,18 @@ export default async function DetalleAsignacion({
                   <input id="e-comision" name="comision" defaultValue={a.comision ?? ""} className={campo} />
                 </div>
                 <div>
-                  <label className={etiqueta} htmlFor="e-docente">Docente o responsable</label>
+                  <label className={etiqueta} htmlFor="e-docente">{a.examen ? "Mesa examinadora" : "Docente o responsable"}</label>
                   <input id="e-docente" name="docente" defaultValue={a.docente ?? ""} className={campo} />
                 </div>
                 <div>
                   <label className={etiqueta} htmlFor="e-obs">Observaciones</label>
                   <input id="e-obs" name="observaciones" defaultValue={a.observaciones ?? ""} className={campo} />
                 </div>
-                <div className="sm:col-span-2 lg:col-span-3">
+                <div className="flex flex-wrap gap-x-10 gap-y-4 sm:col-span-2 lg:col-span-3">
                   <CasillaPublica inicial={a.publica} />
+                  {a.tipo === "especifica" && a.fecha_inicio >= hoyStr && (a.area_tipo === "carrera" || a.examen) && (
+                    <CasillaExamen inicial={a.examen} />
+                  )}
                 </div>
                 {a.tipo === "especifica" && nombreCalendario && (
                   <div className="sm:col-span-2 lg:col-span-3">
@@ -262,6 +264,42 @@ export default async function DetalleAsignacion({
                     <input id="e-hf" name="hora_fin" type="time" step={300} defaultValue={a.hora_fin} className={campo} />
                   </div>
                 </div>
+                {a.tipo === "especifica" && a.fecha_inicio >= hoyStr && (
+                  <div>
+                    <label className={etiqueta} htmlFor="e-fecha">Fecha</label>
+                    <input id="e-fecha" name="fecha" type="date" required min={hoyStr} defaultValue={a.fecha_inicio} className={campo} />
+                  </div>
+                )}
+                {a.tipo === "recurrente" && (
+                  <div className="grid grid-cols-2 gap-3">
+                    <div>
+                      <label className={etiqueta} htmlFor="e-serie-desde">La serie empieza</label>
+                      <input
+                        id="e-serie-desde"
+                        name="serie_desde"
+                        type="date"
+                        required
+                        min={hoyStr}
+                        defaultValue={a.fecha_inicio}
+                        // Lo que ya pasó no se modifica: si empezó, solo se cambia el final.
+                        disabled={a.fecha_inicio < hoyStr}
+                        className={campo}
+                      />
+                    </div>
+                    <div>
+                      <label className={etiqueta} htmlFor="e-serie-hasta">y termina</label>
+                      <input
+                        id="e-serie-hasta"
+                        name="serie_hasta"
+                        type="date"
+                        required
+                        min={a.fecha_fin < hoyStr ? undefined : hoyStr}
+                        defaultValue={a.fecha_fin}
+                        className={campo}
+                      />
+                    </div>
+                  </div>
+                )}
                 {a.tipo === "recurrente" && (
                   <div>
                     <label className={etiqueta} htmlFor="e-desde">Aula y horario nuevos desde</label>
@@ -270,7 +308,10 @@ export default async function DetalleAsignacion({
                 )}
                 <p className="text-xs text-zinc-500 sm:col-span-2 lg:col-span-3 dark:text-zinc-400">
                   Si cambiás el aula o el horario, se aplica a las fechas que vienen. Las fechas que ya pasaron y las que
-                  cambiaste una por una quedan como están. Si el aula nueva choca con algo, no se guarda nada.
+                  cambiaste una por una quedan como están.
+                  {a.tipo === "recurrente" &&
+                    " Si cambiás cuándo empieza o termina la serie, se agregan las fechas que falten (salvo feriados) y se quitan las que queden afuera."}{" "}
+                  Si el aula está ocupada en alguna fecha, no se guarda nada.
                 </p>
                 <div className="sm:col-span-2 lg:col-span-3">
                   <button type="submit" className={botonPrimario}>Guardar cambios</button>
@@ -286,6 +327,7 @@ export default async function DetalleAsignacion({
               <form action={eliminarAsignacion} className="mt-3 flex flex-wrap items-center gap-3 rounded-lg bg-red-50 p-3 text-sm dark:bg-red-950/40">
                 <input type="hidden" name="asignacion_id" value={a.id} />
                 <input type="hidden" name="volver" value={base} />
+                <CampoVolver name="al_terminar" />
                 <label className="flex items-center gap-2">
                   <input type="checkbox" name="confirmar" value="si" required className="h-4 w-4 accent-red-600" />
                   Sí, eliminar esta asignación y sus {a.total} fecha(s){cal?.url ? ", y su evento del calendario (se avisa a los invitados)" : ""}. No se puede deshacer.
@@ -435,10 +477,7 @@ export default async function DetalleAsignacion({
 function ReservaInterna({ id }: { id: number }) {
   return (
     <div className="space-y-6">
-      <Link href="/agenda" className="inline-flex items-center gap-1.5 text-sm text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100">
-        <ArrowLeft className="h-4 w-4" />
-        Agenda
-      </Link>
+      <Volver />
       <section className={`${tarjeta} flex items-start gap-3 p-5`}>
         <Lock className="mt-0.5 h-5 w-5 shrink-0 text-zinc-400" />
         <div>

@@ -432,6 +432,7 @@ export async function eliminarFeriado(fd: FormData) {
            SELECT 1 FROM ocurrencias x
             WHERE x.aula_id = o.aula_id AND x.fecha = o.fecha AND x.estado = 'activa'
               AND x.hora_inicio < o.hora_fin AND x.hora_fin > o.hora_inicio
+              AND NOT (x.examen AND o.examen)
          )
       RETURNING o.id, o.asignacion_id
     `) as { id: number; asignacion_id: number }[];

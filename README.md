@@ -34,6 +34,10 @@ sobre `ocurrencias` (ver `src/lib/schema-statements.mjs`), así que vale aunque
 dos personas carguen al mismo tiempo. Una clase de 8 a 10 y otra de 10 a 12 no
 chocan.
 
+La única excepción son los exámenes finales (casilla «Examen final»): la misma
+mesa suele tomar varias materias a la vez, así que dos exámenes pueden compartir
+el aula. Una clase no puede pisarse con nada, tampoco con un examen.
+
 ## Cómo está armada
 
 - Next.js 15 (App Router) + Tailwind + Neon (Postgres). Mismo esquema que

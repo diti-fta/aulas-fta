@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { titulo, type Ocurrencia } from "@/lib/datos";
+import { carriles, minutosOcupados } from "@/lib/carriles";
 import { HORA_APERTURA, HORA_CIERRE, fechaConDia, minutos } from "@/lib/fechas";
 import { nombreCorto } from "@/lib/clases";
 import { colorDeUso, puntoDeArea } from "@/components/ui";
@@ -31,14 +32,15 @@ function descripcion(u: Ocurrencia): string {
     .join("\n");
 }
 
-function Bloque({ uso, className, style }: { uso: Ocurrencia; className: string; style: React.CSSProperties }) {
+function Bloque({ uso, style }: { uso: Ocurrencia; style: React.CSSProperties }) {
   const clases = `absolute overflow-hidden rounded-md border-l-4 px-1.5 py-0.5 text-[11px] leading-tight shadow-sm ${colorDeUso(uso)} ${
     uso.modificada && uso.estado === "activa" && !uso.oculta ? "ring-2 ring-amber-400" : ""
-  } ${className}`;
+  }`;
   const contenido = (
     <>
-      <span className="block truncate font-semibold">{titulo(uso)}</span>
+      <span className="block truncate font-semibold">{titulo({ ...uso, examen: false })}</span>
       <span className="block truncate opacity-80">
+        {uso.examen && <strong>Examen · </strong>}
         {uso.hora_inicio}–{uso.hora_fin}
         {uso.comision ? ` · ${uso.comision}` : ""}
       </span>
@@ -102,6 +104,8 @@ export function GrillaDia({
         </div>
         {aulas.map((aula) => {
           const propios = usos.filter((u) => u.aula_id === aula.id);
+          // Los exámenes que comparten el aula van uno debajo del otro.
+          const { lugar, maximo } = carriles(propios);
           return (
             <div key={aula.id} className="flex border-b border-zinc-100 last:border-b-0 dark:border-zinc-800/70">
               <div className="w-44 shrink-0 truncate px-3 py-3 text-sm font-medium" title={aula.nombre}>
@@ -113,8 +117,8 @@ export function GrillaDia({
                 fecha={fecha}
                 ocupados={tomadas(propios)}
                 bloqueo={feriado ? `Feriado: ${feriado}` : aula.inactiva ? "Aula desactivada" : undefined}
-                className="relative h-14 flex-1"
-                style={fondo}
+                className="relative flex-1"
+                style={{ ...fondo, height: maximo > 1 ? maximo * 38 + 8 : 56 }}
               >
                 {marcaAhora !== null && (
                   <div className="absolute inset-y-0 z-20 w-0.5 bg-red-500" style={{ left: `${marcaAhora}%` }} />
@@ -123,8 +127,9 @@ export function GrillaDia({
                   <Bloque
                     key={u.id}
                     uso={u}
-                    className="inset-y-1"
                     style={{
+                      top: `calc(4px + (100% - 8px) * ${lugar.get(u.id)!.carril / lugar.get(u.id)!.total})`,
+                      height: `calc((100% - 8px) / ${lugar.get(u.id)!.total} - ${lugar.get(u.id)!.total > 1 ? 1 : 0}px)`,
                       left: `calc(${porcentaje(u.hora_inicio)}% + 1px)`,
                       width: `calc(${porcentaje(u.hora_fin) - porcentaje(u.hora_inicio)}% - 2px)`,
                     }}
@@ -191,34 +196,37 @@ export function GrillaSemana({
               </span>
             ))}
           </div>
-          {fechas.map((f) => (
-            <Pista
-              key={f}
-              orientacion="vertical"
-              aula={aula}
-              fecha={f}
-              ocupados={tomadas(usos.filter((u) => u.fecha === f))}
-              bloqueo={feriados.has(f) ? `Feriado: ${feriados.get(f)}` : undefined}
-              className={`relative flex-1 border-l border-zinc-200 dark:border-zinc-800 ${
-                feriados.has(f) ? "rayado" : ""
-              }`}
-              style={fondo}
-            >
-              {usos
-                .filter((u) => u.fecha === f)
-                .map((u) => (
+          {fechas.map((f) => {
+            const delDia = usos.filter((u) => u.fecha === f);
+            const { lugar } = carriles(delDia);
+            return (
+              <Pista
+                key={f}
+                orientacion="vertical"
+                aula={aula}
+                fecha={f}
+                ocupados={tomadas(delDia)}
+                bloqueo={feriados.has(f) ? `Feriado: ${feriados.get(f)}` : undefined}
+                className={`relative flex-1 border-l border-zinc-200 dark:border-zinc-800 ${
+                  feriados.has(f) ? "rayado" : ""
+                }`}
+                style={fondo}
+              >
+                {delDia.map((u) => (
                   <Bloque
                     key={u.id}
                     uso={u}
-                    className="inset-x-1"
                     style={{
+                      left: `calc(4px + (100% - 8px) * ${lugar.get(u.id)!.carril / lugar.get(u.id)!.total})`,
+                      width: `calc((100% - 8px) / ${lugar.get(u.id)!.total})`,
                       top: `calc(${porcentaje(u.hora_inicio)}% + 1px)`,
                       height: `calc(${porcentaje(u.hora_fin) - porcentaje(u.hora_inicio)}% - 2px)`,
                     }}
                   />
                 ))}
-            </Pista>
-          ))}
+              </Pista>
+            );
+          })}
         </div>
       </div>
     </div>
@@ -307,7 +315,7 @@ export function GrillaEdificio({
   // Como una planilla con paneles fijos: los días quedan arriba y las aulas a la
   // izquierda mientras se recorre la grilla.
   return (
-    <div className="isolate max-h-[calc(100vh-7rem)] overflow-auto rounded-xl border border-zinc-200 bg-white dark:border-zinc-800 dark:bg-zinc-900">
+    <div data-desplazable className="isolate max-h-[calc(100vh-7rem)] overflow-auto rounded-xl border border-zinc-200 bg-white dark:border-zinc-800 dark:bg-zinc-900">
       <table className="w-full min-w-[1000px] border-separate border-spacing-0 text-[11px]">
         <thead>
           <tr>
@@ -337,9 +345,7 @@ export function GrillaEdificio({
         <tbody>
           {aulas.map((aula) => {
             const propios = usos.filter((u) => u.aula_id === aula.id);
-            const ocupados = propios
-              .filter((u) => u.estado === "activa")
-              .reduce((total, u) => total + minutos(u.hora_fin) - minutos(u.hora_inicio), 0);
+            const ocupados = minutosOcupados(propios);
             return (
               <tr key={aula.id} className="align-top">
                 <th scope="row" className="sticky left-0 z-10 border-b border-zinc-100 bg-white px-3 py-2 text-left font-normal dark:border-zinc-800/70 dark:bg-zinc-900">

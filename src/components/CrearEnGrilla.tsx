@@ -38,6 +38,7 @@ import {
 } from "@/lib/fechas";
 import { botonPrimario, botonSecundario, campo, etiqueta } from "@/components/ui";
 import { CasillaPublica } from "@/components/CasillaPublica";
+import { CasillaExamen, useHorario } from "@/components/CasillaExamen";
 import { CamposCalendario } from "@/components/CamposCalendario";
 import type { Persona } from "@/components/CampoInvitados";
 
@@ -92,8 +93,8 @@ export function ProveedorCreacion({
 
   useEffect(() => {
     if (!listo) return;
-    // Con un aviso de Google, más tiempo para leerlo.
-    const t = setTimeout(() => setListo(null), listo.atencion ? 20000 : 8000);
+    // Con un aviso (de Google o de aula compartida), más tiempo para leerlo.
+    const t = setTimeout(() => setListo(null), listo.atencion || listo.comparte ? 20000 : 8000);
     return () => clearTimeout(t);
   }, [listo]);
 
@@ -129,6 +130,12 @@ export function ProveedorCreacion({
                 {d}
               </p>
             ))}
+            {listo.comparte && (
+              <p className="mt-1 flex items-start gap-1.5 rounded-md bg-amber-100 px-2 py-1 text-xs text-amber-950 dark:bg-amber-950 dark:text-amber-100">
+                <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                <span>{listo.comparte}</span>
+              </p>
+            )}
             {listo.atencion && (
               <p className="mt-1 flex items-start gap-1.5 rounded-md bg-amber-100 px-2 py-1 text-xs text-amber-950 dark:bg-amber-950 dark:text-amber-100">
                 <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
@@ -370,8 +377,7 @@ function DialogoNueva({
   const [serie, setSerie] = useState(false);
   const [desde, setDesde] = useState(pedido.fecha);
   const [hasta, setHasta] = useState("");
-  const [hi, setHi] = useState(pedido.hi);
-  const [hf, setHf] = useState(pedido.hf);
+  const { hi, hf, examen, cambiarInicio, cambiarFin, cambiarExamen } = useHorario(pedido.hi, pedido.hf);
   // Con una sola carrera o área a cargo, ya viene elegida.
   const [areaId, setAreaId] = useState(areas.length === 1 ? String(areas[0].id) : "");
   const [materiaId, setMateriaId] = useState("");
@@ -409,6 +415,9 @@ function DialogoNueva({
   }, [resultado]);
 
   const area = areas.find((a) => String(a.id) === areaId);
+  // Las mesas de examen son de una carrera y de una sola fecha.
+  const puedeSerExamen = !serie && area?.tipo === "carrera";
+  const esExamen = puedeSerExamen && examen;
   const delArea = materias.filter((m) => String(m.area_id) === areaId);
   const porAnio = [...new Set(delArea.map((m) => m.anio))].sort((a, b) => (a ?? 99) - (b ?? 99));
 
@@ -467,13 +476,13 @@ function DialogoNueva({
             <label htmlFor="n-hi" className={etiqueta}>
               De
             </label>
-            <input id="n-hi" name="hora_inicio" type="time" min={HORA_APERTURA} max={HORA_CIERRE} step={300} required value={hi} onChange={(e) => setHi(e.target.value)} className={campo} />
+            <input id="n-hi" name="hora_inicio" type="time" min={HORA_APERTURA} max={HORA_CIERRE} step={300} required value={hi} onChange={(e) => cambiarInicio(e.target.value)} className={campo} />
           </div>
           <div>
             <label htmlFor="n-hf" className={etiqueta}>
               A
             </label>
-            <input id="n-hf" name="hora_fin" type="time" min={HORA_APERTURA} max={HORA_CIERRE} step={300} required value={hf} onChange={(e) => setHf(e.target.value)} className={campo} />
+            <input id="n-hf" name="hora_fin" type="time" min={HORA_APERTURA} max={HORA_CIERRE} step={300} required value={hf} onChange={(e) => cambiarFin(e.target.value)} className={campo} />
           </div>
         </div>
 
@@ -554,6 +563,8 @@ function DialogoNueva({
           </div>
         )}
 
+        {puedeSerExamen && <CasillaExamen marcada={examen} alCambiar={cambiarExamen} />}
+
         <div>
           <label htmlFor="n-actividad" className={etiqueta}>
             {materiaId ? "Detalle (opcional)" : "Actividad"}
@@ -562,7 +573,11 @@ function DialogoNueva({
             id="n-actividad"
             name="actividad"
             required={!materiaId}
-            placeholder={materiaId ? "Ej.: Examen final, clase de consulta" : "Ej.: Reunión de Consejo, jornada, taller"}
+            placeholder={
+              esExamen
+                ? materiaId ? "Ej.: Francés, 1.er llamado" : "Ej.: Seminario electivo"
+                : materiaId ? "Ej.: Clase de consulta, recuperatorio" : "Ej.: Reunión de Consejo, jornada, taller"
+            }
             className={campo}
           />
         </div>
@@ -576,9 +591,9 @@ function DialogoNueva({
           </div>
           <div>
             <label htmlFor="n-docente" className={etiqueta}>
-              Docente o responsable
+              {esExamen ? "Mesa examinadora" : "Docente o responsable"}
             </label>
-            <input id="n-docente" name="docente" className={campo} />
+            <input id="n-docente" name="docente" placeholder={esExamen ? "Presidente y acompañantes" : undefined} className={campo} />
           </div>
         </div>
 

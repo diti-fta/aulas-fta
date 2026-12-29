@@ -73,7 +73,7 @@ const datosDelDia = unstable_cache(
     // Las reservas internas no se muestran en el hall.
     return { usos: usos.filter((u) => u.publica), feriado: feriados.get(fecha) ?? null };
   },
-  ["pantalla-dia-v2"],
+  ["pantalla-dia-v3"],
   { tags: [ETIQUETA_DATOS], revalidate: 60 * 60 }
 );
 
@@ -252,10 +252,17 @@ export default async function Pantalla({
                       </span>
                       <span className="min-w-0">
                         <span className="block truncate">
-                          <span className={`font-semibold ${suspendida ? "line-through" : ""}`}>{titulo(u)}</span>
+                          <span className={`font-semibold ${suspendida ? "line-through" : ""}`}>{titulo({ ...u, examen: false })}</span>
                           {u.comision && <span className="text-zinc-400"> · Com. {u.comision}</span>}
                         </span>
-                        {u.docente && <span className="block truncate text-[0.7em] text-zinc-400">{u.docente}</span>}
+                        {/* «Examen final» va acá abajo: al final del nombre quedaría cortado. */}
+                        {(u.examen || u.docente) && (
+                          <span className="block truncate text-[0.7em] text-zinc-400">
+                            {u.examen && <span className="font-semibold text-amber-300">Examen final</span>}
+                            {u.examen && u.docente && " · "}
+                            {u.docente}
+                          </span>
+                        )}
                       </span>
                       {/* La columna ya dice «Carrera»: el «TU en» sobra y no deja lugar. */}
                       <span className="line-clamp-2 min-w-0 text-[0.8em] text-zinc-300">{u.area.replace(/^TU en /, "")}</span>

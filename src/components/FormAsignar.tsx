@@ -8,6 +8,7 @@ import type { Persona } from "@/components/CampoInvitados";
 import { DIAS_CORTOS, DIAS, fechasDelDia, esFecha } from "@/lib/fechas";
 import { botonPrimario, campo, etiqueta, tarjeta } from "@/components/ui";
 import { CasillaPublica } from "@/components/CasillaPublica";
+import { CasillaExamen, useHorario } from "@/components/CasillaExamen";
 import { CamposCalendario } from "@/components/CamposCalendario";
 
 type AreaOpcion = { id: number; nombre: string; tipo: "carrera" | "secretaria" };
@@ -63,8 +64,7 @@ export function FormAsignar({
   const [desde, setDesde] = useState(inicial.desde ?? "");
   const [hasta, setHasta] = useState(inicial.hasta ?? "");
   const [dias, setDias] = useState<number[]>(inicial.dias ?? []);
-  const [hi, setHi] = useState(inicial.hi ?? "08:00");
-  const [hf, setHf] = useState(inicial.hf ?? "10:00");
+  const { hi, hf, examen, cambiarInicio, cambiarFin, cambiarExamen } = useHorario(inicial.hi ?? "08:00", inicial.hf ?? "10:00");
 
   // Al cargar el cuatrimestre se repite el mismo rango muchas veces: se
   // recuerda el último en este navegador.
@@ -96,6 +96,9 @@ export function FormAsignar({
     [materias, areaId]
   );
   const aula = aulas.find((a) => String(a.id) === aulaId);
+  // Las mesas de examen son de una carrera y de una sola fecha.
+  const puedeSerExamen = tipo === "especifica" && area?.tipo === "carrera";
+  const esExamen = puedeSerExamen && examen;
 
   const cantidadFechas = useMemo(() => {
     if (tipo !== "recurrente" || !esFecha(desde) || !esFecha(hasta) || hasta < desde) return 0;
@@ -209,6 +212,8 @@ export function FormAsignar({
             </div>
           )}
 
+          {puedeSerExamen && <CasillaExamen marcada={examen} alCambiar={cambiarExamen} />}
+
           <div>
             <label htmlFor="actividad" className={etiqueta}>
               {materiaId ? "Detalle (opcional)" : "Actividad"}
@@ -219,7 +224,11 @@ export function FormAsignar({
               value={actividad}
               onChange={(e) => setActividad(e.target.value)}
               required={!materiaId}
-              placeholder={materiaId ? "Ej.: Examen final, clase de consulta" : "Ej.: Reunión de Consejo, jornada, taller"}
+              placeholder={
+                esExamen
+                  ? materiaId ? "Ej.: Francés, 1.er llamado" : "Ej.: Seminario electivo"
+                  : materiaId ? "Ej.: Clase de consulta, recuperatorio" : "Ej.: Reunión de Consejo, jornada, taller"
+              }
               className={campo}
             />
             {area && area.tipo === "carrera" && materiasDelArea.length === 0 && (
@@ -245,13 +254,14 @@ export function FormAsignar({
             </div>
             <div>
               <label htmlFor="docente" className={etiqueta}>
-                Docente o responsable
+                {esExamen ? "Mesa examinadora" : "Docente o responsable"}
               </label>
               <input
                 id="docente"
                 name="docente"
                 value={docente}
                 onChange={(e) => setDocente(e.target.value)}
+                placeholder={esExamen ? "Presidente y acompañantes" : undefined}
                 className={campo}
               />
             </div>
@@ -440,7 +450,7 @@ export function FormAsignar({
                 step={300}
                 required
                 value={hi}
-                onChange={(e) => setHi(e.target.value)}
+                onChange={(e) => cambiarInicio(e.target.value)}
                 className={campo}
               />
             </div>
@@ -457,7 +467,7 @@ export function FormAsignar({
                 step={300}
                 required
                 value={hf}
-                onChange={(e) => setHf(e.target.value)}
+                onChange={(e) => cambiarFin(e.target.value)}
                 className={campo}
               />
             </div>
@@ -510,6 +520,12 @@ function PanelResultado({ resultado }: { resultado: NonNullable<ResultadoAsignar
             </li>
           ))}
         </ul>
+      )}
+      {resultado.comparte && (
+        <p className="mt-2 flex items-start gap-2 rounded-lg bg-amber-100 px-3 py-2 text-amber-950 dark:bg-amber-900/50 dark:text-amber-50">
+          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
+          {resultado.comparte}
+        </p>
       )}
       {resultado.atencion && (
         <p className="mt-2 flex items-start gap-2 rounded-lg bg-amber-100 px-3 py-2 text-amber-950 dark:bg-amber-900/50 dark:text-amber-50">

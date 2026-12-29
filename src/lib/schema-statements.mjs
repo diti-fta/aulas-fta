@@ -8,7 +8,7 @@
  * Al cambiar estas sentencias hay que subir SCHEMA_VERSION: si no, la
  * migración no llega a las bases que ya existen.
  */
-export const SCHEMA_VERSION = 5;
+export const SCHEMA_VERSION = 6;
 
 export const SCHEMA_STATEMENTS = [
   // Necesaria para que la base misma impida dos usos del mismo aula que se
@@ -206,6 +206,40 @@ export const SCHEMA_STATEMENTS = [
   `ALTER TABLE asignaciones ADD COLUMN IF NOT EXISTS google_evento_url TEXT`,
   `ALTER TABLE asignaciones ADD COLUMN IF NOT EXISTS google_firma TEXT`,
   `ALTER TABLE asignaciones ADD COLUMN IF NOT EXISTS google_error TEXT`,
+
+  /* ---------- exámenes finales (versión 6) ---------- */
+
+  // Una misma mesa examinadora suele tomar varias materias a la vez, en la
+  // misma aula. Por eso dos exámenes sí se pueden superponer entre ellos; una
+  // clase, en cambio, sigue sin poder pisarse con nada, tampoco con un examen.
+  //
+  // La restricción compara además un «grupo»: 0 para todos los exámenes y el
+  // propio id para lo demás. Solo choca lo que es de grupos distintos, así que
+  // la regla de oro la sigue garantizando la base. `examen` está repetido en
+  // `ocurrencias` porque una restricción solo ve su propia tabla.
+  //
+  // Va todo en un bloque, que se aplica entero o nada y una sola vez. Marca
+  // también lo que ya se había cargado escribiendo «Examen final» a mano.
+  `DO $$
+   BEGIN
+     IF NOT EXISTS (
+       SELECT 1 FROM information_schema.columns
+        WHERE table_schema = current_schema() AND table_name = 'ocurrencias' AND column_name = 'examen'
+     ) THEN
+       ALTER TABLE asignaciones ADD COLUMN IF NOT EXISTS examen BOOLEAN NOT NULL DEFAULT FALSE;
+       ALTER TABLE ocurrencias ADD COLUMN IF NOT EXISTS examen BOOLEAN NOT NULL DEFAULT FALSE;
+       ALTER TABLE ocurrencias DROP CONSTRAINT IF EXISTS ocurrencias_sin_superposicion;
+       ALTER TABLE ocurrencias ADD CONSTRAINT ocurrencias_sin_superposicion EXCLUDE USING gist (
+         aula_id WITH =,
+         (CASE WHEN examen THEN 0 ELSE id END) WITH <>,
+         tsrange(fecha + hora_inicio, fecha + hora_fin) WITH &&
+       ) WHERE (estado = 'activa') DEFERRABLE INITIALLY IMMEDIATE;
+       UPDATE asignaciones SET examen = TRUE
+        WHERE tipo = 'especifica' AND actividad ~* 'ex[aá]men(es)? final(es)?';
+       UPDATE ocurrencias o SET examen = TRUE
+         FROM asignaciones a WHERE a.id = o.asignacion_id AND a.examen;
+     END IF;
+   END $$`,
 
   /* ---------- datos iniciales (solo si la tabla está vacía) ---------- */
 

@@ -71,6 +71,8 @@ export type Ocurrencia = {
   observaciones: string | null;
   /** Si la ven los estudiantes (consulta de clases y pantalla del hall). */
   publica: boolean;
+  /** Examen final: puede compartir el aula con otros exámenes. */
+  examen: boolean;
   /** Reserva interna vista sin sesión: los datos ya vienen borrados. */
   oculta?: true;
 };
@@ -90,6 +92,7 @@ export type Asignacion = {
   docente: string | null;
   observaciones: string | null;
   publica: boolean;
+  examen: boolean;
   aula_id: number;
   aula: string;
   dia_semana: number | null;
@@ -102,10 +105,14 @@ export type Asignacion = {
   proxima: string | null;
 };
 
-/** Cómo se nombra un uso en pantalla: la materia, la actividad o las dos. */
-export function titulo(x: { materia: string | null; actividad: string | null }): string {
-  if (x.materia && x.actividad) return `${x.materia} — ${x.actividad}`;
-  return x.materia ?? x.actividad ?? "Sin nombre";
+/**
+ * Cómo se nombra un uso en pantalla: la materia, la actividad o las dos, y si
+ * es un examen final (salvo que ya lo diga la actividad, escrita a mano).
+ */
+export function titulo(x: { materia: string | null; actividad: string | null; examen?: boolean }): string {
+  const partes = [x.materia, x.actividad].filter(Boolean);
+  if (x.examen && !/ex[aá]men/i.test(x.actividad ?? "")) partes.push("Examen final");
+  return partes.join(" — ") || "Sin nombre";
 }
 
 /* ---------- catálogos ---------- */
@@ -182,7 +189,7 @@ const COLUMNAS_OCURRENCIA = `
   a.aula_id AS aula_habitual_id, auh.nombre AS aula_habitual,
   a.tipo, a.area_id, ar.nombre AS area, ar.tipo AS area_tipo, ar.responsable,
   m.nombre AS materia, m.anio, a.actividad, a.comision, a.docente, a.observaciones,
-  ${PUBLICA} AS publica
+  ${PUBLICA} AS publica, a.examen
 `;
 
 const ORIGEN_OCURRENCIA = `
@@ -251,7 +258,7 @@ const COLUMNAS_ASIGNACION = `
   a.id, a.tipo, a.area_id, ar.nombre AS area, ar.tipo AS area_tipo,
   ar.responsable, ar.email,
   a.materia_id, m.nombre AS materia, a.actividad, a.comision, a.docente,
-  a.observaciones, ${PUBLICA} AS publica, a.aula_id, au.nombre AS aula, a.dia_semana,
+  a.observaciones, ${PUBLICA} AS publica, a.examen, a.aula_id, au.nombre AS aula, a.dia_semana,
   to_char(a.fecha_inicio, 'YYYY-MM-DD') AS fecha_inicio,
   to_char(a.fecha_fin, 'YYYY-MM-DD') AS fecha_fin,
   to_char(a.hora_inicio, 'HH24:MI') AS hora_inicio,
@@ -334,6 +341,7 @@ function sinDetalle(u: Ocurrencia): Ocurrencia {
     docente: null,
     observaciones: null,
     motivo: null,
+    examen: false,
     oculta: true,
   };
 }

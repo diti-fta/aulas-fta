@@ -1,5 +1,6 @@
 import { sql } from "@/lib/db";
 import { ensureSchema } from "@/lib/schema";
+import { titulo } from "@/lib/datos";
 import {
   DURACION_MINIMA_MIN,
   HORA_APERTURA,
@@ -14,6 +15,8 @@ import {
  *
  * - Dos usos del mismo aula no se pueden pisar. Nunca. (La base también lo
  *   impide: ver la restricción de `ocurrencias` en schema-statements.mjs.)
+ *   La única excepción es entre exámenes finales: la misma mesa toma varias
+ *   materias a la vez, así que pueden compartir el aula. Se avisa con cuáles.
  * - Se usa de lunes a sábado, entre HORA_APERTURA y HORA_CIERRE.
  * - Cada uso dura por lo menos DURACION_MINIMA_MIN minutos.
  * - No se asigna en feriados ni en fechas que ya pasaron.
@@ -38,6 +41,7 @@ export type Choque = {
   materia: string | null;
   actividad: string | null;
   comision: string | null;
+  examen: boolean;
   area: string;
   responsable: string | null;
 };
@@ -68,7 +72,7 @@ export async function buscarChoques(franjas: Franja[], ignorar: number[] = []): 
             to_char(o.fecha, 'YYYY-MM-DD') AS fecha,
             to_char(o.hora_inicio, 'HH24:MI') AS hora_inicio,
             to_char(o.hora_fin, 'HH24:MI') AS hora_fin,
-            au.nombre AS aula, m.nombre AS materia, a.actividad, a.comision,
+            au.nombre AS aula, m.nombre AS materia, a.actividad, a.comision, o.examen,
             ar.nombre AS area, ar.responsable
        FROM jsonb_to_recordset($1::jsonb)
             AS p(fecha date, aula_id int, hora_inicio time, hora_fin time)
@@ -88,9 +92,44 @@ export async function buscarChoques(franjas: Franja[], ignorar: number[] = []): 
   )) as Choque[];
 }
 
+/**
+ * Separa lo que impide usar el aula de lo que no: un examen puede compartirla
+ * con otros exámenes, pero no con una clase.
+ */
+export function repartirChoques(choques: Choque[], esExamen: boolean): { impiden: Choque[]; comparten: Choque[] } {
+  if (!esExamen) return { impiden: choques, comparten: [] };
+  return { impiden: choques.filter((c) => !c.examen), comparten: choques.filter((c) => c.examen) };
+}
+
+/**
+ * El mismo examen ya cargado en ese lugar y a esa hora. Entre exámenes la base
+ * no frena la superposición, así que un doble clic lo cargaría dos veces.
+ */
+export function examenRepetido(
+  comparten: Choque[],
+  d: { area: string; materia: string | null; actividad: string | null; comision: string | null; inicio: string }
+): boolean {
+  return comparten.some(
+    (c) =>
+      c.area === d.area && c.materia === d.materia && c.actividad === d.actividad &&
+      c.comision === d.comision && c.hora_inicio === d.inicio
+  );
+}
+
+/** El aviso de que un examen quedó en la misma aula que otros, o null. */
+export function avisoDeCompartida(comparten: Choque[]): string | null {
+  if (comparten.length === 0) return null;
+  const lista = comparten
+    .slice(0, 4)
+    .map((c) => `${titulo({ ...c, examen: false })}${c.comision ? ` (com. ${c.comision})` : ""}, de ${c.area}, ${c.hora_inicio}–${c.hora_fin}`)
+    .join("; ");
+  const mas = comparten.length > 4 ? `; y ${comparten.length - 4} más` : "";
+  return `Comparte el aula con ${comparten.length === 1 ? "otro examen" : `otros ${comparten.length} exámenes`}: ${lista}${mas}. Si no es la misma mesa, conviene cambiar el aula.`;
+}
+
 /** Una línea legible por choque, para los mensajes de error. */
 export function describirChoque(c: Choque): string {
-  const que = c.materia && c.actividad ? `${c.materia} — ${c.actividad}` : c.materia ?? c.actividad;
+  const que = titulo(c);
   const comision = c.comision ? ` (com. ${c.comision})` : "";
   return `${fechaConDia(c.fecha)} ${c.hora_inicio}–${c.hora_fin}: ${c.aula} ya está ocupada por ${que}${comision}, de ${c.area}`;
 }

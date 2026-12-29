@@ -9,6 +9,7 @@ import { salir } from "@/app/acciones";
 import { BotonTema } from "@/components/BotonTema";
 import { AbrirEnPestana } from "@/components/Embebida";
 import { Pestanas } from "@/components/Pestanas";
+import { RecordarLugar } from "@/components/Volver";
 import { PiePagina } from "@/components/PiePagina";
 import { NOMBRE, NOMBRE_COMPLETO } from "@/lib/marca";
 
@@ -29,6 +30,7 @@ export default async function SitioLayout({ children }: { children: React.ReactN
 
   return (
     <div className="flex min-h-screen flex-col">
+      <RecordarLugar />
       <header className="sticky top-0 z-30 border-b border-zinc-200 bg-white/90 backdrop-blur dark:border-zinc-800 dark:bg-zinc-950/90">
         <div className="mx-auto max-w-7xl px-4">
           <div className="flex items-center justify-between gap-3 pt-3">

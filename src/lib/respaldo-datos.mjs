@@ -117,7 +117,8 @@ export function sentenciasRestaurar(copia, { completa = false, asignaciones = nu
       WHERE o.id = r.id
          OR (o.asignacion_id = r.asignacion_id AND o.fecha = r.fecha)
          OR (r.estado = 'activa' AND o.estado = 'activa' AND o.aula_id = r.aula_id
-             AND o.fecha = r.fecha AND o.hora_inicio < r.hora_fin AND r.hora_inicio < o.hora_fin))`,
+             AND o.fecha = r.fecha AND o.hora_inicio < r.hora_fin AND r.hora_inicio < o.hora_fin
+             AND NOT (o.examen AND COALESCE(r.examen, FALSE))))`,
     }),
     ...contadores,
   ].filter(Boolean);
