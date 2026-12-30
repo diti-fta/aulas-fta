@@ -8,7 +8,7 @@
  * Al cambiar estas sentencias hay que subir SCHEMA_VERSION: si no, la
  * migración no llega a las bases que ya existen.
  */
-export const SCHEMA_VERSION = 9;
+export const SCHEMA_VERSION = 10;
 
 export const SCHEMA_STATEMENTS = [
   // Necesaria para que la base misma impida dos usos del mismo aula que se
@@ -399,6 +399,18 @@ export const SCHEMA_STATEMENTS = [
    )`,
 
   `CREATE INDEX IF NOT EXISTS propuesta_respuestas_idx ON propuesta_respuestas (propuesta_id)`,
+
+  // (versión 10) Qué día y hora sabe el docente de cada mesa, por el último
+  // correo o por lo que respondió: { "<asignacion_id>": "2027-03-03 20:00-21:00" }.
+  // Si la mesa dice otra cosa, falta avisarle.
+  `ALTER TABLE propuestas ADD COLUMN IF NOT EXISTS avisadas JSONB`,
+  `UPDATE propuestas p
+      SET avisadas = (
+            SELECT jsonb_object_agg(r.asignacion_id, to_char(r.fecha, 'YYYY-MM-DD') || ' ' || to_char(r.hora_inicio, 'HH24:MI') || '-' || to_char(r.hora_fin, 'HH24:MI'))
+              FROM (SELECT DISTINCT ON (asignacion_id) * FROM propuesta_respuestas
+                     WHERE propuesta_id = p.id AND asignacion_id IS NOT NULL ORDER BY asignacion_id, id DESC) r
+          )
+    WHERE avisadas IS NULL AND enviado_at IS NOT NULL`,
 
   /* ---------- datos iniciales (solo si la tabla está vacía) ---------- */
 

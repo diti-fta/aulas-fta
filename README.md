@@ -100,6 +100,9 @@ una respuesta: si pasa algo después, se agrega otra.
 
 - Una respuesta vale para el día y el horario que tenía la mesa. Si cambian, hay
   que pedir otra; si cambia solo el aula, no.
+- Los cambios no se informan solos, por si la coordinación todavía está
+  acomodando mesas: `propuestas.avisadas` guarda qué sabe cada docente de cada mesa y, si
+  ya no coincide, la ficha de la mesa y la propuesta ofrecen informárselo.
 - Quién es cada nombre de las mesas sale del listado de Administración →
   Docentes (`src/lib/docentes.ts`). Lo dudoso lo aclara la coordinación, y a
   quien es de afuera de la facultad no se le escribe.

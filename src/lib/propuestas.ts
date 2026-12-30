@@ -29,6 +29,8 @@ export type Propuesta = {
   recordado_ms: number | null;
   visto_ms: number | null;
   error: string | null;
+  /** El día y la hora que el docente conoce de cada mesa (`versionDe`), por asignación. */
+  avisadas: Record<string, string> | null;
 };
 
 export type Respuesta = {
@@ -48,7 +50,7 @@ export type Respuesta = {
   resolucion: string | null;
 };
 
-const COLUMNAS_PROPUESTA = `id, turno_id, area_id, docente_id, nombre, email, prueba, responder_a, error,
+const COLUMNAS_PROPUESTA = `id, turno_id, area_id, docente_id, nombre, email, prueba, responder_a, error, avisadas,
   (EXTRACT(EPOCH FROM enviado_at) * 1000)::float8 AS enviado_ms,
   (EXTRACT(EPOCH FROM recordado_at) * 1000)::float8 AS recordado_ms,
   (EXTRACT(EPOCH FROM visto_at) * 1000)::float8 AS visto_ms`;
@@ -101,11 +103,34 @@ export async function plazoDe(turnoId: number, areaId: number): Promise<string |
  */
 export type EstadoDeMesa = "pendiente" | "aceptada" | "cambio" | "distinta";
 
-export type MesaDeDocente = { mesa: Ocurrencia; preside: boolean; estado: EstadoDeMesa; respuesta: Respuesta | null };
+export type MesaDeDocente = {
+  mesa: Ocurrencia;
+  preside: boolean;
+  estado: EstadoDeMesa;
+  respuesta: Respuesta | null;
+  /** Cambió, o se sumó (`antes` en null), después del último correo: falta avisarle. */
+  novedad: { antes: string | null } | null;
+};
 
 /** Lo que se compromete: el día y el horario. El aula puede cambiar. */
 export const versionDe = (m: { fecha: string; hora_inicio: string; hora_fin: string }) =>
   `${m.fecha} ${m.hora_inicio}-${m.hora_fin}`;
+
+/** «el miércoles 3 de marzo, de 20:00 a 21:00», de una `versionDe`. */
+export function cuandoEra(version: string): string {
+  const [fecha, horas] = version.split(" ");
+  return `el ${fechaLarga(fecha)}, de ${horas.replace("-", " a ")}`;
+}
+
+function novedadDe(p: Propuesta | null, mesa: Ocurrencia, ultima: Respuesta | undefined): MesaDeDocente["novedad"] {
+  if (!p?.enviado_ms) return null;
+  const antes = p.avisadas?.[mesa.asignacion_id] ?? (ultima ? versionDe(ultima) : null);
+  if (antes === null) return p.avisadas ? { antes } : null;
+  return antes === versionDe(mesa) ? null : { antes };
+}
+
+/** Para sumar a `avisadas` lo que el docente acaba de recibir o de responder. */
+export const loQueSabe = (mesas: Ocurrencia[]) => JSON.stringify(Object.fromEntries(mesas.map((m) => [m.asignacion_id, versionDe(m)])));
 
 function estadoDe(mesa: Ocurrencia, ultima: Respuesta | undefined): EstadoDeMesa {
   if (!ultima) return "pendiente";
@@ -119,7 +144,8 @@ export function mesasDelDocente(
   docenteId: number | null,
   mesas: Ocurrencia[],
   nombres: Map<string, NombreEnMesas>,
-  respuestas: Respuesta[]
+  respuestas: Respuesta[],
+  propuesta: Propuesta | null
 ): MesaDeDocente[] {
   if (docenteId === null) return [];
   const esEl = (campo: string | null) =>
@@ -128,7 +154,13 @@ export function mesasDelDocente(
     .filter((m) => m.estado === "activa" && (esEl(m.docente) || esEl(m.acompanantes)))
     .map((mesa) => {
       const respuesta = respuestas.findLast((r) => r.asignacion_id === mesa.asignacion_id);
-      return { mesa, preside: esEl(mesa.docente), estado: estadoDe(mesa, respuesta), respuesta: respuesta ?? null };
+      return {
+        mesa,
+        preside: esEl(mesa.docente),
+        estado: estadoDe(mesa, respuesta),
+        respuesta: respuesta ?? null,
+        novedad: novedadDe(propuesta, mesa, respuesta),
+      };
     });
 }
 
@@ -182,13 +214,11 @@ export async function docenteQueEntro(): Promise<string | null> {
 
 const celda = "padding:12px 0;border-top:1px solid #e4e4e7;vertical-align:top";
 
-function filaDeMesa({ mesa, preside, estado, respuesta }: MesaDeDocente): { html: string; texto: string } {
+function filaDeMesa({ mesa, preside, estado, respuesta, novedad }: MesaDeDocente): { html: string; texto: string } {
   const otros = personasDe(mesa.docente, mesa.acompanantes).join("; ");
   const cuando = `${capitalizar(fechaLarga(mesa.fecha))}, de ${mesa.hora_inicio} a ${mesa.hora_fin}`;
-  const antes =
-    estado === "distinta" && respuesta
-      ? `Cambió: antes era el ${fechaLarga(respuesta.fecha)}, de ${respuesta.hora_inicio} a ${respuesta.hora_fin}.`
-      : null;
+  const era = novedad?.antes ?? (estado === "distinta" && respuesta ? versionDe(respuesta) : null);
+  const antes = era ? `Cambió: antes era ${cuandoEra(era)}.` : novedad ? "Es una mesa nueva." : null;
   return {
     html: `<tr><td style="${celda}"><strong>${escaparHtml(cuando)}</strong><br>${escaparHtml(nombreDeMesa(mesa))}<br><span style="color:#52525b;font-size:13px">${escaparHtml(mesa.aula)} · ${preside ? "Presidís la mesa" : "Integrás la mesa"} · ${escaparHtml(otros)}</span>${antes ? `<br><span style="color:#b45309;font-size:13px">${escaparHtml(antes)}</span>` : ""}</td></tr>`,
     texto: `- ${cuando}: ${nombreDeMesa(mesa)}. ${mesa.aula}. ${preside ? "Presidís la mesa" : "Integrás la mesa"}.${antes ? ` ${antes}` : ""}`,
@@ -200,7 +230,7 @@ const tablaDeMesas = (mesas: MesaDeDocente[]) =>
 
 const parrafo = (t: string) => `<p style="margin:0 0 12px">${escaparHtml(t)}</p>`;
 
-export type MotivoDeCorreo = "propuesta" | "recordatorio" | "resolucion";
+export type MotivoDeCorreo = "propuesta" | "recordatorio" | "resolucion" | "cambio";
 
 type Contexto = { carrera: string; turno: string; plazo: string | null };
 
@@ -216,6 +246,7 @@ export async function mandarPropuesta(
 ): Promise<boolean> {
   const url = `${await origen()}/propuesta/${await tokenDe(p)}`;
   const limite = ctx.plazo ? ` antes de que termine el ${fechaLarga(ctx.plazo)}` : "";
+  const nuevas = mesas.every((m) => m.novedad?.antes === null);
   const intro = {
     propuesta: [
       `La coordinación de ${ctx.carrera} propone estas fechas para tus mesas de examen de ${ctx.turno.toLowerCase()}.`,
@@ -230,13 +261,24 @@ export async function mandarPropuesta(
       ...mesas.flatMap((m) => (m.respuesta?.resolucion ? [`Te escribió: «${m.respuesta.resolucion}»`] : [])),
       `Entrá para decir si la aceptás${limite}.`,
     ],
+    cambio: [
+      nuevas
+        ? `La coordinación de ${ctx.carrera} te propone ${mesas.length === 1 ? "una mesa de examen más" : `${mesas.length} mesas de examen más`}, de ${ctx.turno.toLowerCase()}.`
+        : `La coordinación de ${ctx.carrera} cambió ${mesas.length === 1 ? "una de tus mesas" : `${mesas.length} de tus mesas`} de examen de ${ctx.turno.toLowerCase()}. Así ${mesas.length === 1 ? "queda" : "quedan"} ahora.`,
+      `Respondé${limite}, por favor: podés aceptar o pedir otro cambio.`,
+    ],
   }[motivo];
   const cuenta = pideGoogle(p)
     ? "Vas a entrar con tu cuenta de la universidad, así queda registrado que respondiste vos."
     : "El enlace es personal: no lo reenvíes.";
   const saludo = `Hola, ${p.nombre}:`;
   const pie = `Este correo salió a pedido de la coordinación de ${ctx.carrera}. Si lo respondés, le llega a ella.${p.prueba ? " ES UNA PRUEBA: no se le escribió a ningún docente." : ""}`;
-  const titulo = { propuesta: "Tus mesas de examen", recordatorio: "Falta tu respuesta", resolucion: "Respuesta a tu pedido de cambio" }[motivo];
+  const titulo = {
+    propuesta: "Tus mesas de examen",
+    recordatorio: "Falta tu respuesta",
+    resolucion: "Respuesta a tu pedido de cambio",
+    cambio: nuevas ? "Se sumó una mesa de examen" : mesas.length === 1 ? "Cambió una de tus mesas" : "Cambiaron tus mesas",
+  }[motivo];
 
   let error: string | null = null;
   try {
@@ -264,7 +306,8 @@ export async function mandarPropuesta(
     await sql`
       UPDATE propuestas
          SET error = NULL, enviado_at = COALESCE(enviado_at, NOW()),
-             recordado_at = CASE WHEN enviado_at IS NULL THEN NULL ELSE NOW() END
+             recordado_at = CASE WHEN enviado_at IS NULL THEN NULL ELSE NOW() END,
+             avisadas = COALESCE(avisadas, '{}'::jsonb) || ${loQueSabe(mesas.map((m) => m.mesa))}::jsonb
        WHERE id = ${p.id}
     `;
   }
@@ -350,7 +393,7 @@ export async function verConvocatoria(turnoId: number, areaId: number) {
   ]);
   const [nombres, respuestas] = await Promise.all([nombresEnMesas(areaId, mesas, docentes), respuestasDe(propuestas)]);
   const mesasDe = (docenteId: number | null, p: Propuesta | null) =>
-    mesasDelDocente(docenteId, mesas, nombres, p ? respuestas.filter((r) => r.propuesta_id === p.id) : []);
+    mesasDelDocente(docenteId, mesas, nombres, p ? respuestas.filter((r) => r.propuesta_id === p.id) : [], p);
 
   const citados = new Map([...nombres.values()].flatMap((n) => (n.docente ? [[n.docente.id, n.docente] as const] : [])));
   return {
@@ -374,6 +417,30 @@ export async function verConvocatoria(turnoId: number, areaId: number) {
 
 export type Convocatoria = Awaited<ReturnType<typeof verConvocatoria>>;
 
+/** Los docentes que no saben de un cambio en esa mesa, para ofrecer avisarles desde su ficha. */
+export async function sinAvisarDe(
+  mesa: { id: number; area_id: number; llamado_id: number | null },
+  /** Con los envíos habilitados, los docentes; si no, las pruebas. */
+  ver: "docentes" | "pruebas"
+): Promise<{ turnoId: number; nombres: string[] } | null> {
+  if (mesa.llamado_id === null) return null;
+  const [turno] = (await sql`
+    SELECT l.turno_id FROM llamados l
+     WHERE l.id = ${mesa.llamado_id}
+       AND EXISTS (SELECT 1 FROM propuestas p WHERE p.turno_id = l.turno_id AND p.area_id = ${mesa.area_id} AND p.enviado_at IS NOT NULL)
+  `) as { turno_id: number }[];
+  if (!turno) return null;
+  const c = await verConvocatoria(turno.turno_id, mesa.area_id);
+  const lista =
+    ver === "docentes"
+      ? c.citados.map((x) => ({ nombre: x.docente.nombre, mesas: x.mesas }))
+      : c.pruebas.map((x) => ({ nombre: `${x.propuesta.nombre} (prueba)`, mesas: x.mesas }));
+  const nombres = lista
+    .filter((x) => x.mesas.some((m) => m.novedad && m.mesa.asignacion_id === mesa.id))
+    .map((x) => x.nombre);
+  return nombres.length > 0 ? { turnoId: turno.turno_id, nombres } : null;
+}
+
 /** La propuesta de un enlace con todo lo que hace falta para mostrarla y responderla. */
 export async function verPropuesta(p: Propuesta) {
   const [mesas, docentes, respuestas, plazo, [datos]] = await Promise.all([
@@ -391,7 +458,7 @@ export async function verPropuesta(p: Propuesta) {
     carrera: nombreCorto(datos.carrera),
     plazo,
     cerrada: plazo !== null && plazo < hoy(),
-    mesas: mesasDelDocente(p.docente_id, mesas, nombres, respuestas),
+    mesas: mesasDelDocente(p.docente_id, mesas, nombres, respuestas, p),
     respuestas,
   };
 }

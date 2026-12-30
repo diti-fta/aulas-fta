@@ -9,6 +9,7 @@ import {
   descripcionDeMesa,
   docenteQueEntro,
   faltaResponder,
+  loQueSabe,
   mandarConstancia,
   pideGoogle,
   propuestaDelToken,
@@ -52,8 +53,8 @@ export async function responder(fd: FormData): Promise<void> {
     }
     if (respondidas.length === 0) throw new Aviso("No marcaste ninguna respuesta.");
 
-    await transaccion(
-      respondidas.map((r) => ({
+    await transaccion([
+      ...respondidas.map((r) => ({
         text: `INSERT INTO propuesta_respuestas (propuesta_id, asignacion_id, mesa, fecha, hora_inicio, hora_fin, acepta, motivo, identidad)
                VALUES ($1::int, $2::int, $3, $4::date, $5::time, $6::time, $7::boolean, $8, $9)`,
         params: [
@@ -67,8 +68,12 @@ export async function responder(fd: FormData): Promise<void> {
           r.motivo,
           pideGoogle(p) ? quien : null,
         ],
-      }))
-    );
+      })),
+      {
+        text: "UPDATE propuestas SET avisadas = COALESCE(avisadas, '{}'::jsonb) || $2::jsonb WHERE id = $1::int",
+        params: [p.id, loQueSabe(respondidas.map((r) => r.mesa))],
+      },
+    ]);
 
     const aceptadas = respondidas.filter((r) => r.acepta).length;
     const cambios = respondidas.length - aceptadas;

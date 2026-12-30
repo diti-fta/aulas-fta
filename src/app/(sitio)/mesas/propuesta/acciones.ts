@@ -140,37 +140,65 @@ export async function mandarATodos(fd: FormData): Promise<void> {
 
 /** Otro correo a quienes les falta responder algo: a uno (`propuesta_id`) o a todos. */
 export async function recordar(fd: FormData): Promise<void> {
-  await ejecutar(fd, "/mesas", async (u) => {
-    const { turno, area, correo, ctx } = await leer(fd, u);
-    if (!correo.habilitado) throw new Aviso("Los envíos a docentes no están habilitados.");
-    const c = await verConvocatoria(turno.id, area.id);
-    if (!c.plazo || c.plazo < hoy()) throw new Aviso("El plazo ya terminó. Para volver a escribirles, primero corré el plazo.");
-    const uno = entero(fd, "propuesta_id");
-    const lista = [];
-    for (const { docente, propuesta, mesas } of c.citados) {
-      const faltan = mesas.filter(faltaResponder);
-      if (!propuesta?.enviado_ms || faltan.length === 0 || (uno !== null && propuesta.id !== uno)) continue;
-      // Por si en el medio se corrigió el correo del docente.
-      const alDia = await crearPropuesta(turno.id, area.id, docente, {
-        email: docente.email,
-        responderA: propuesta.responder_a,
-        prueba: false,
-      });
-      lista.push({ propuesta: alDia, mesas: faltan });
-    }
-    if (lista.length === 0) throw new Aviso("No le falta responder a nadie.");
-    const envio = await mandarVarias(lista, { ...ctx, plazo: c.plazo }, "recordatorio");
-    if (envio.salieron > 0) {
-      await registrar(u, {
-        accion: "enviar",
-        objeto: "examen",
-        objetoId: turno.id,
-        areaId: area.id,
-        detalle: `Volvió a escribir a ${cuantosDocentes(envio.salieron)} de ${area.nombre} que no habían respondido (${turno.nombre}).`,
-      });
-    }
-    return resultado("el recordatorio salió", envio);
-  });
+  await ejecutar(fd, "/mesas", (u) => volverAEscribir(fd, u, "recordatorio"));
+}
+
+/**
+ * Los cambios, a quienes tienen una mesa que cambió, o se sumó, después de su
+ * último correo: a uno (`propuesta_id`), a los de una mesa (`asignacion_id`) o a todos.
+ */
+export async function avisarCambios(fd: FormData): Promise<void> {
+  await ejecutar(fd, "/mesas", (u) => volverAEscribir(fd, u, "cambio"));
+}
+
+async function volverAEscribir(fd: FormData, u: Usuario, motivo: "recordatorio" | "cambio") {
+  const { turno, area, correo, ctx } = await leer(fd, u);
+  const uno = entero(fd, "propuesta_id");
+  const mesa = entero(fd, "asignacion_id");
+  const c = await verConvocatoria(turno.id, area.id);
+  const elegidos = [
+    ...c.citados,
+    // «A todos» son los docentes. Una prueba entra si se la pide a ella o, mientras
+    // los envíos no estén habilitados, desde su mesa.
+    ...((uno !== null || (mesa !== null && !correo.habilitado)) && puedeCuentas(u) ? c.pruebas.map((x) => ({ ...x, docente: null })) : []),
+  ]
+    .map((x) => ({ ...x, mesas: x.mesas.filter((m) => (motivo === "cambio" ? m.novedad !== null : faltaResponder(m))) }))
+    .filter(
+      (x) =>
+        x.propuesta?.enviado_ms &&
+        x.mesas.length > 0 &&
+        (uno === null || x.propuesta.id === uno) &&
+        (mesa === null || x.mesas.some((m) => m.mesa.asignacion_id === mesa))
+    );
+  const aEscribir = elegidos.filter((x) => correo.habilitado || x.propuesta!.prueba);
+  if (elegidos.length > 0 && aEscribir.length === 0) throw new Aviso("Los envíos a docentes no están habilitados.");
+  if (aEscribir.length === 0) throw new Aviso(motivo === "cambio" ? "No hay cambios para avisar." : "No le falta responder a nadie.");
+  if (c.plazo ? c.plazo < hoy() : aEscribir.some((x) => !x.propuesta!.prueba)) {
+    throw new Aviso("El plazo ya terminó. Para volver a escribirles, primero corré el plazo.");
+  }
+
+  const lista = [];
+  for (const { docente, propuesta, mesas } of aEscribir) {
+    // Por si en el medio se corrigió el correo del docente.
+    const alDia = docente
+      ? await crearPropuesta(turno.id, area.id, docente, { email: docente.email, responderA: propuesta!.responder_a, prueba: false })
+      : propuesta!;
+    lista.push({ propuesta: alDia, mesas });
+  }
+  const envio = await mandarVarias(lista, { ...ctx, plazo: c.plazo }, motivo);
+  if (envio.salieron > 0 && lista.some((x) => !x.propuesta.prueba)) {
+    await registrar(u, {
+      accion: "enviar",
+      objeto: "examen",
+      objetoId: turno.id,
+      areaId: area.id,
+      detalle:
+        motivo === "cambio"
+          ? `Informó los cambios en sus mesas a ${cuantosDocentes(envio.salieron)} de ${area.nombre} (${turno.nombre}).`
+          : `Volvió a escribir a ${cuantosDocentes(envio.salieron)} de ${area.nombre} que no habían respondido (${turno.nombre}).`,
+    });
+  }
+  return resultado(motivo === "cambio" ? "se informaron los cambios" : "el recordatorio salió", envio);
 }
 
 /* ---------- probar ---------- */
@@ -189,7 +217,7 @@ export async function probar(fd: FormData): Promise<void> {
       DELETE FROM propuestas WHERE turno_id = ${turno.id} AND area_id = ${area.id} AND docente_id = ${elegido.docente.id} AND prueba
     `;
     const p = await crearPropuesta(turno.id, area.id, elegido.docente, { email: correo.prueba, responderA: correo.prueba, prueba: true });
-    const mesas = elegido.mesas.map((m) => ({ ...m, estado: "pendiente" as const, respuesta: null }));
+    const mesas = elegido.mesas.map((m) => ({ ...m, estado: "pendiente" as const, respuesta: null, novedad: null }));
     if (!(await mandarPropuesta(p, mesas, { ...ctx, plazo: c.plazo }, "propuesta"))) {
       throw new Aviso((await propuestaPorId(p.id))?.error ?? "No se pudo mandar el correo.");
     }

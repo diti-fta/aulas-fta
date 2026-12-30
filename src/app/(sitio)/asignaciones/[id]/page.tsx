@@ -1,9 +1,9 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { AlertTriangle, Ban, CalendarCheck2, EyeOff, Lock, MoveRight, Pencil, RotateCcw, Trash2 } from "lucide-react";
+import { AlertTriangle, Ban, CalendarCheck2, CalendarClock, EyeOff, Lock, MoveRight, Pencil, RotateCcw, Send, Trash2 } from "lucide-react";
 import { usuarioActual } from "@/lib/auth";
-import { areasPermitidas, puedeArea } from "@/lib/permisos";
+import { areasPermitidas, puedeArea, puedeCuentas } from "@/lib/permisos";
 import { historialDe, momentoLegible } from "@/lib/registro";
 import {
   asignacionPorId,
@@ -24,6 +24,9 @@ import {
 } from "@/app/acciones";
 import { calendarioDeAsignacion, calendarioListo } from "@/lib/google";
 import { personasParaInvitar } from "@/lib/usuarios";
+import { estadoCorreo } from "@/lib/correo";
+import { sinAvisarDe } from "@/lib/propuestas";
+import { avisarCambios } from "@/app/(sitio)/mesas/propuesta/acciones";
 import { CamposCalendario } from "@/components/CamposCalendario";
 import { Aviso } from "@/components/Aviso";
 import {
@@ -80,6 +83,11 @@ export default async function DetalleAsignacion({
   const areas = areasPermitidas(usuario, todasLasAreas);
   const materias = todasLasMaterias.filter((m) => puedeArea(usuario, m.area_id));
 
+  // Si a sus docentes ya se les mandó la propuesta y esta mesa cambió, falta decírselo.
+  const correo = admin && a.examen && a.llamado_id !== null ? await estadoCorreo() : null;
+  const sinAvisar =
+    correo && (correo.habilitado || puedeCuentas(usuario)) ? await sinAvisarDe(a, correo.habilitado ? "docentes" : "pruebas") : null;
+
   const base = `/asignaciones/${a.id}`;
   const pendientes = fechas.filter((f) => f.fecha >= hoyStr);
 
@@ -88,6 +96,28 @@ export default async function DetalleAsignacion({
       <Aviso aviso={sp.aviso} tipo={sp.tipo} />
 
       <Volver />
+
+      {sinAvisar && (
+        <section className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3 rounded-xl border border-amber-300 bg-amber-50 px-5 py-4 text-sm text-amber-950 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-100">
+          <p className="flex min-w-0 flex-1 basis-72 items-start gap-2">
+            <CalendarClock className="mt-0.5 h-4 w-4 shrink-0" />
+            <span>
+              <strong>{sinAvisar.nombres.join(", ")}</strong> todavía no {sinAvisar.nombres.length === 1 ? "sabe" : "saben"} de este
+              cambio. Con el correo {sinAvisar.nombres.length === 1 ? "puede" : "pueden"} aceptarlo o pedir otro.
+            </span>
+          </p>
+          <form action={avisarCambios}>
+            <input type="hidden" name="turno_id" value={sinAvisar.turnoId} />
+            <input type="hidden" name="area_id" value={a.area_id} />
+            <input type="hidden" name="asignacion_id" value={a.id} />
+            <input type="hidden" name="volver" value={base} />
+            <button type="submit" className={botonPrimario}>
+              <Send className="h-4 w-4" />
+              Informar cambios realizados
+            </button>
+          </form>
+        </section>
+      )}
 
       {/* ------------------------------------------------ Encabezado */}
       <section className={`${tarjeta} p-5`}>
