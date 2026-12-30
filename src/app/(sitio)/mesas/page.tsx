@@ -244,8 +244,8 @@ export default async function Mesas({ searchParams }: { searchParams: Promise<Pa
             , que ya trae las materias de la carrera, una vez por llamado. Si hay más de una comisión, copiá las filas.
           </li>
           <li>
-            Completá la fecha, la hora, el aula y la mesa examinadora. Si no ponés «Hasta», el examen dura una hora y
-            media. Lo que dejes sin fecha, hora ni aula no se carga.
+            Completá la fecha, la hora, el aula y la mesa examinadora. Si no ponés «Hasta», el examen dura una
+            hora. Lo que dejes sin fecha, hora ni aula no se carga.
           </li>
           <li>Subilo: antes de guardar, vas a ver qué se carga y qué hay que corregir.</li>
         </ol>

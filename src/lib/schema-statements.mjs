@@ -8,7 +8,7 @@
  * Al cambiar estas sentencias hay que subir SCHEMA_VERSION: si no, la
  * migración no llega a las bases que ya existen.
  */
-export const SCHEMA_VERSION = 7;
+export const SCHEMA_VERSION = 8;
 
 export const SCHEMA_STATEMENTS = [
   // Necesaria para que la base misma impida dos usos del mismo aula que se
@@ -307,6 +307,30 @@ export const SCHEMA_STATEMENTS = [
    END $$`,
 
   `CREATE INDEX IF NOT EXISTS asignaciones_llamado_idx ON asignaciones (llamado_id)`,
+
+  /* ---------- los exámenes duran una hora (versión 8) ---------- */
+
+  // Al principio se proponía una hora y media. Los que faltan tomar y duran
+  // exactamente eso pasan a una hora; los que tienen otra duración fueron
+  // elegidos a mano y no se tocan. La marca en app_config hace que corra una
+  // sola vez: después, una hora y media vuelve a ser una elección válida.
+  `DO $$
+   DECLARE cuantos INTEGER;
+   BEGIN
+     IF NOT EXISTS (SELECT 1 FROM app_config WHERE key = 'examenes_de_una_hora') THEN
+       UPDATE ocurrencias SET hora_fin = hora_inicio + INTERVAL '1 hour', updated_at = NOW()
+        WHERE examen AND fecha >= CURRENT_DATE AND hora_fin - hora_inicio = INTERVAL '90 minutes';
+       GET DIAGNOSTICS cuantos = ROW_COUNT;
+       UPDATE asignaciones SET hora_fin = hora_inicio + INTERVAL '1 hour', updated_at = NOW()
+        WHERE examen AND fecha_inicio >= CURRENT_DATE AND hora_fin - hora_inicio = INTERVAL '90 minutes';
+       IF cuantos > 0 THEN
+         INSERT INTO registro (usuario, accion, objeto, detalle)
+         VALUES ('PUERTA', 'modificar', 'examen',
+                 'La duración habitual de un examen pasó de una hora y media a una hora: se ajustaron ' || cuantos || ' ya cargados.');
+       END IF;
+       INSERT INTO app_config (key, value) VALUES ('examenes_de_una_hora', cuantos::text);
+     END IF;
+   END $$`,
 
   /* ---------- datos iniciales (solo si la tabla está vacía) ---------- */
 

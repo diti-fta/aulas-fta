@@ -74,7 +74,7 @@ export function comisionesDe(texto: string | null): string[] {
     .replace(/^C?(\d{1,2})\s*[-–]\s*C?(\d{1,2})$/i, (_, de, a) => desdeHasta(de, a))
     .replace(/\bC?(\d{1,2})\s+al?\s+C?(\d{1,2})\b/gi, (_, de, a) => desdeHasta(de, a))
     .split(/[\s,;/+–-]+/)
-    .filter((p) => p && !/^[ye]$/i.test(p));
+    .filter((p) => p && !/^[yYe]$/.test(p)); // La «E» mayúscula es una comisión.
   if (partes.length === 0 || !partes.every((p) => /^(C?\d{1,2}|[A-Z])$/i.test(p))) return [escrito];
   return [...new Set(partes.map((p) => p.toUpperCase().replace(/^C(?=\d)/, "")))];
 }

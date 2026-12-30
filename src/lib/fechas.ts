@@ -13,7 +13,7 @@ export const HORA_APERTURA = "07:00";
 export const HORA_CIERRE = "23:00";
 export const DURACION_MINIMA_MIN = 60;
 /** Lo que se propone para un examen final; se puede cambiar en cada uno. */
-export const DURACION_EXAMEN_MIN = 90;
+export const DURACION_EXAMEN_MIN = 60;
 
 export const DIAS = ["", "Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado", "Domingo"];
 /** En plural: «los martes», «los sábados». */

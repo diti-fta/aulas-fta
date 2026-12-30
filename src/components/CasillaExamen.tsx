@@ -5,7 +5,7 @@ import { esHora, finDeExamen } from "@/lib/fechas";
 
 /**
  * «Examen final». Marca la reserva como mesa de examen: se nombra sola, dura
- * hora y media si no se dice otra cosa y puede compartir el aula con otros
+ * una hora si no se dice otra cosa y puede compartir el aula con otros
  * exámenes. Solo para reservas de una fecha.
  *
  * Como «Visible para estudiantes», viaja con una marca oculta para distinguir
@@ -46,7 +46,7 @@ export function CasillaExamen({
 
 /**
  * El horario de un formulario con la casilla de examen: al marcarla, el fin se
- * pone a hora y media del inicio y lo sigue mientras nadie lo toque a mano. Al
+ * pone a una hora del inicio y lo sigue mientras nadie lo toque a mano. Al
  * desmarcarla vuelve el que estaba.
  */
 export function useHorario(inicioInicial: string, finInicial: string, examenInicial = false) {
