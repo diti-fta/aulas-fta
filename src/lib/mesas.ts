@@ -338,25 +338,43 @@ function agrupar<T>(lista: T[], clave: (x: T) => string): T[][] {
 }
 
 /**
+ * Qué tan serio es un aviso, de más a menos:
+ * - «docente»: alguien está citado en dos aulas y las dos mesas empiezan a la misma hora;
+ * - «cerca»: lo mismo, pero una empieza antes de que termine la otra;
+ * - «dato»: algo que falta o que puede estar mal escrito;
+ * - «aula»: dos mesas distintas comparten el aula. Es habitual, solo se informa.
+ */
+export type TipoDeAviso = "docente" | "cerca" | "dato" | "aula";
+export type AvisoDeMesa = { tipo: TipoDeAviso; texto: string };
+
+const dato = (texto: string): AvisoDeMesa => ({ tipo: "dato", texto });
+
+/**
  * Lo que conviene mirar de una mesa contra las demás, un renglón por docente o
  * aula: en la misma mesa se suelen tomar varias materias juntas. Si un docente
  * está escrito de dos formas, se muestran las dos para que se vea si es quien
  * parece.
  */
-export function avisosDeCruces(mesa: MesaACruzar, otras: MesaACruzar[]): string[] {
+export function avisosDeCruces(mesa: MesaACruzar, otras: MesaACruzar[]): AvisoDeMesa[] {
   return [
     ...agrupar(cruces(mesa, otras), (c) => `${c.persona}|${c.con.aula_id}|${c.con.hora_inicio}`).map(
-      ([c, ...mas]) => {
+      ([c, ...mas]): AvisoDeMesa => {
         const como = nombresDe(c.como).join(" ") === nombresDe(c.persona).join(" ") ? "" : ` (como «${c.como}»)`;
-        return `${c.persona} también figura${como} en ${c.con.aula} a las ${c.con.hora_inicio}: ${primeraYCuantas([c, ...mas].map((x) => x.con))}.`;
+        return {
+          tipo: c.con.hora_inicio === mesa.hora_inicio ? "docente" : "cerca",
+          texto: `${c.persona} también figura${como} en ${c.con.aula} a las ${c.con.hora_inicio}: ${primeraYCuantas([c, ...mas].map((x) => x.con))}.`,
+        };
       }
     ),
     ...agrupar(mesasAjenasEnElAula(mesa, otras), (o) => o.hora_inicio).map(
-      (g) => `Comparte ${g[0].aula} con una mesa sin docentes en común, a las ${g[0].hora_inicio}: ${primeraYCuantas(g)}.`
+      (g): AvisoDeMesa => ({
+        tipo: "aula",
+        texto: `Comparte ${g[0].aula} con una mesa sin docentes en común, a las ${g[0].hora_inicio}: ${primeraYCuantas(g)}.`,
+      })
     ),
     ...deLaMismaComision(mesa, otras).map(
       ({ comisiones, con }) =>
-        `La misma materia tiene otra mesa para la comisión ${comisiones.join(", ")} en este llamado: ${fechaConDia(con.fecha)}, ${con.hora_inicio}, ${con.aula}.`
+        dato(`La misma materia tiene otra mesa para la comisión ${comisiones.join(", ")} en este llamado: ${fechaConDia(con.fecha)}, ${con.hora_inicio}, ${con.aula}.`)
     ),
   ];
 }
@@ -396,7 +414,7 @@ export type MesaRevisada = {
    */
   estado: "nueva" | "repetida" | "distinta" | "error";
   /** Por qué no se carga, o qué conviene mirar aunque se cargue. */
-  notas: string[];
+  notas: AvisoDeMesa[];
   llamadoId: number | null;
   numero: number | null;
   materiaId: number | null;
@@ -587,7 +605,7 @@ export function revisarMesas(filas: FilaCruda[], ctx: ContextoDeRevision): MesaR
           estado: igual(cargada) ? "repetida" : "distinta",
           notas: igual(cargada)
             ? []
-            : [`Está cargada el ${fechaConDia(cargada.fecha)}, ${cargada.hora_inicio}, ${cargada.aula}. Si cambió, modificala desde la lista.`],
+            : [dato(`Está cargada el ${fechaConDia(cargada.fecha)}, ${cargada.hora_inicio}, ${cargada.aula}. Si cambió, modificala desde la lista.`)],
         };
       }
       if (anterior) problemas.push(`Está repetida: es la misma mesa que la de la ${anterior.donde.toLowerCase()}.`);
@@ -601,8 +619,8 @@ export function revisarMesas(filas: FilaCruda[], ctx: ContextoDeRevision): MesaR
       }
     }
     return problemas.length > 0
-      ? { ...mesa, estado: "error", notas: problemas }
-      : { ...mesa, notas: avisos };
+      ? { ...mesa, estado: "error", notas: problemas.map(dato) }
+      : { ...mesa, notas: avisos.map(dato) };
   });
 
   // Docentes en dos aulas a la vez, contra lo cargado y contra el mismo Excel.

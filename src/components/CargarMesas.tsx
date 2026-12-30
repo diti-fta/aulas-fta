@@ -5,7 +5,7 @@ import { AlertTriangle, CheckCircle2, FileSpreadsheet, Upload } from "lucide-rea
 import { importarMesas, type ResultadoCarga } from "@/app/(sitio)/mesas/acciones";
 import { fechaConDia } from "@/lib/fechas";
 import { MAX_ARCHIVO } from "@/lib/limites";
-import type { MesaRevisada } from "@/lib/mesas";
+import type { MesaRevisada, TipoDeAviso } from "@/lib/mesas";
 import { botonPrimario, botonSecundario, tarjeta } from "@/components/ui";
 
 const claveDe = (f: File) => `${f.name}|${f.size}|${f.lastModified}`;
@@ -55,7 +55,11 @@ export function CargarMesas({
 
   const filas = vigente?.paso === "revision" ? vigente.filas : [];
   const nuevas = filas.filter((f) => f.estado === "nueva");
-  const conAviso = nuevas.filter((f) => f.notas.length > 0);
+  // Cada mesa va en el grupo de su aviso más serio.
+  const tiene = (f: MesaRevisada, ...tipos: TipoDeAviso[]) => f.notas.some((n) => tipos.includes(n.tipo));
+  const docentes = nuevas.filter((f) => tiene(f, "docente", "cerca"));
+  const conDatos = nuevas.filter((f) => !docentes.includes(f) && tiene(f, "dato"));
+  const compartidas = nuevas.filter((f) => f.notas.length > 0 && f.notas.every((n) => n.tipo === "aula"));
   const sinAviso = nuevas.filter((f) => f.notas.length === 0);
   const errores = filas.filter((f) => f.estado === "error");
   const distintas = filas.filter((f) => f.estado === "distinta");
@@ -114,11 +118,17 @@ export function CargarMesas({
             </p>
 
             {errores.length > 0 && <Grupo titulo="No se pueden cargar" filas={errores} />}
-            {conAviso.length > 0 && <Grupo titulo="Se cargan, pero conviene mirarlas" filas={conAviso} />}
+            {docentes.length > 0 && <Grupo titulo="Se cargan, pero tienen docentes citados en dos mesas a la vez" filas={docentes} />}
+            {conDatos.length > 0 && <Grupo titulo="Se cargan, pero conviene mirarlas" filas={conDatos} />}
             {distintas.length > 0 && <Grupo titulo="Ya están cargadas, con otra fecha, hora o aula: no se tocan" filas={distintas} />}
             {repetidas.length > 0 && (
               <Plegable titulo={plural(repetidas.length, "ya está cargada tal cual", "ya están cargadas tal cual")}>
                 <Tabla filas={repetidas} />
+              </Plegable>
+            )}
+            {compartidas.length > 0 && (
+              <Plegable titulo={plural(compartidas.length, "mesa comparte el aula con otra, algo habitual", "mesas comparten el aula con otra, algo habitual")}>
+                <Tabla filas={compartidas} />
               </Plegable>
             )}
             {sinAviso.length > 0 && (
@@ -177,6 +187,13 @@ function Plegable({ titulo, children }: { titulo: string; children: React.ReactN
   );
 }
 
+const COLOR: Record<TipoDeAviso, string> = {
+  docente: "text-red-700 dark:text-red-300",
+  cerca: "text-red-700 dark:text-red-300",
+  dato: "text-amber-800 dark:text-amber-200",
+  aula: "text-zinc-500 dark:text-zinc-400",
+};
+
 function Tabla({ filas }: { filas: MesaRevisada[] }) {
   return (
     <ul className="max-h-96 divide-y divide-zinc-100 overflow-y-auto rounded-lg border border-zinc-200 text-sm dark:divide-zinc-800 dark:border-zinc-800">
@@ -198,9 +215,9 @@ function Tabla({ filas }: { filas: MesaRevisada[] }) {
           {f.notas.map((n, i) => (
             <p
               key={i}
-              className={`mt-0.5 sm:pl-[4.75rem] ${f.estado === "error" ? "text-red-700 dark:text-red-300" : "text-amber-800 dark:text-amber-200"}`}
+              className={`mt-0.5 sm:pl-[4.75rem] ${f.estado === "error" ? COLOR.docente : COLOR[n.tipo]}`}
             >
-              {n}
+              {n.texto}
             </p>
           ))}
         </li>

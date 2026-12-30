@@ -82,6 +82,10 @@ los vocales. Si no se dice otra cosa dura una hora (`DURACION_EXAMEN_MIN` en
 - El **Excel** se revisa antes de cargar y nada se duplica: se puede corregir y
   subir entero otra vez. Lo que ya está cargado no se modifica desde el Excel.
   Se lee y se escribe con `src/lib/xlsx.ts`, sin dependencias.
+- Los **avisos** se separan por gravedad (`TipoDeAviso` en `src/lib/mesas.ts`): un
+  docente citado en dos aulas a la vez va en rojo; los datos que faltan, en
+  amarillo; dos mesas que comparten el aula, plegadas, porque es lo habitual.
+  Ninguno impide publicar.
 - Las listas de mesas tienen nombres de docentes: no van al repositorio.
 
 ## Copias de seguridad

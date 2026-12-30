@@ -1,13 +1,13 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { AlertTriangle, Download, Eye, EyeOff, Info, Plus, Send, Trash2 } from "lucide-react";
+import { AlertTriangle, Download, Eye, EyeOff, Info, Plus, Send, Trash2, Users } from "lucide-react";
 import { usuarioActual } from "@/lib/auth";
 import { areasPermitidas, puedeAulasYFeriados } from "@/lib/permisos";
 import { listarAreas, listarMaterias, mesasDeTurno, type Ocurrencia } from "@/lib/datos";
 import { aniosDeClase, comisionesDe, comisionesEn, nombreCorto, slugCarrera, textoDeAnios } from "@/lib/clases";
 import { fechaConDia, hoy, periodo } from "@/lib/fechas";
-import { avisosDeCruces, cuantasMesas, nombreDeMesa, ordinal, paraCruzar } from "@/lib/mesas";
+import { avisosDeCruces, cuantasMesas, nombreDeMesa, ordinal, paraCruzar, type AvisoDeMesa } from "@/lib/mesas";
 import { listarTurnos, publicacionesDe, turnoActual, type Turno } from "@/lib/turnos";
 import { momentoLegible } from "@/lib/registro";
 import { borrarMesas, guardarNotas, ocultarMesas, publicarMesas } from "./acciones";
@@ -94,6 +94,8 @@ export default async function Mesas({ searchParams }: { searchParams: Promise<Pa
   );
   const vistaEstudiantes = `/examenes?carrera=${slugCarrera(carrera.nombre)}${publicada ? "" : `&previa=${turno.id}`}`;
   const observaciones = paraRevisar(mesas, todas, turno);
+  const de = (tipo: AvisoDeMesa["tipo"]) => observaciones.filter((o) => o.tipo === tipo);
+  const [aLaVez, cerca, datos, aulas] = [de("docente"), de("cerca"), de("dato"), de("aula")];
 
   return (
     <div className="space-y-6">
@@ -205,24 +207,50 @@ export default async function Mesas({ searchParams }: { searchParams: Promise<Pa
         </div>
       </section>
 
-      {/* ------------------------------------------------ Para revisar */}
-      {observaciones.length > 0 && (
+      {/* ------------------------------------------------ Para revisar, de lo más serio a lo que solo se informa */}
+      {aLaVez.length + cerca.length > 0 && (
+        <section className="rounded-xl border-2 border-red-400 bg-red-50 px-5 py-4 text-sm text-red-950 dark:border-red-700 dark:bg-red-950/40 dark:text-red-100">
+          <h2 className="flex items-center gap-2 text-base font-semibold">
+            <AlertTriangle className="h-5 w-5 shrink-0" />
+            Docentes citados en dos mesas a la vez ({aLaVez.length + cerca.length})
+          </h2>
+          <p className="mt-1 text-red-900 dark:text-red-200">
+            Figuran el mismo día en dos aulas distintas y los horarios se pisan. Conviene resolverlo antes de publicar.
+          </p>
+          {aLaVez.length > 0 && (
+            <>
+              {cerca.length > 0 && <h3 className="mt-3 font-semibold">A la misma hora ({aLaVez.length})</h3>}
+              <Observaciones lista={aLaVez} />
+            </>
+          )}
+          {cerca.length > 0 && (
+            <>
+              <h3 className="mt-3 font-semibold">Una empieza antes de que termine la otra ({cerca.length})</h3>
+              <Observaciones lista={cerca} />
+            </>
+          )}
+        </section>
+      )}
+      {datos.length > 0 && (
         <section className="rounded-xl border border-amber-300 bg-amber-50 px-5 py-4 text-sm text-amber-950 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-100">
           <h2 className="flex items-center gap-2 font-semibold">
-            <AlertTriangle className="h-4 w-4" />
-            Para revisar ({observaciones.length})
+            <Info className="h-4 w-4 shrink-0" />
+            Datos para revisar ({datos.length})
           </h2>
-          <ul className="mt-2 max-h-72 space-y-1.5 overflow-y-auto">
-            {observaciones.map((o, i) => (
-              <li key={i}>
-                <Link href={`/asignaciones/${o.asignacion_id}`} className="font-medium underline underline-offset-2">
-                  {o.mesa}
-                </Link>
-                <span className="block">{o.texto}</span>
-              </li>
-            ))}
-          </ul>
+          <Observaciones lista={datos} />
         </section>
+      )}
+      {aulas.length > 0 && (
+        <details className={`${tarjeta} text-sm`}>
+          <summary className="flex cursor-pointer flex-wrap items-center gap-x-2 gap-y-0.5 px-5 py-3">
+            <Users className="h-4 w-4 shrink-0 text-zinc-500 dark:text-zinc-400" />
+            <span className="font-medium">Mesas que comparten el aula ({aulas.length})</span>
+            <span className="text-zinc-500 dark:text-zinc-400">· es habitual, queda como información</span>
+          </summary>
+          <div className="border-t border-zinc-200 px-5 pb-4 pt-1 dark:border-zinc-800">
+            <Observaciones lista={aulas} />
+          </div>
+        </details>
       )}
 
       {/* ------------------------------------------------ Excel */}
@@ -343,17 +371,35 @@ export default async function Mesas({ searchParams }: { searchParams: Promise<Pa
   );
 }
 
+type Observacion = AvisoDeMesa & { asignacion_id: number; mesa: string };
+
+function Observaciones({ lista }: { lista: Observacion[] }) {
+  return (
+    <ul className="mt-2 max-h-72 space-y-1.5 overflow-y-auto">
+      {lista.map((o, i) => (
+        <li key={i}>
+          <Link href={`/asignaciones/${o.asignacion_id}`} className="font-medium underline underline-offset-2">
+            {o.mesa}
+          </Link>
+          <span className="block">{o.texto}</span>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 /** Lo que conviene mirar antes de publicar. No impide nada. */
 function paraRevisar(mesas: Ocurrencia[], todas: Ocurrencia[], turno: Turno) {
   const activas = todas.filter((m) => m.estado === "activa").map(paraCruzar);
-  const salida: { asignacion_id: number; mesa: string; texto: string }[] = [];
+  const salida: Observacion[] = [];
   const llamados = new Map(turno.llamados.map((l) => [l.id, l]));
   // De dos mesas de la misma carrera alcanza con avisar una vez.
   const lasOtras = (m: Ocurrencia) => activas.filter((o) => o.area_id !== m.area_id || m.id < Number(o.id));
 
   for (const m of mesas) {
-    const anotar = (texto: string) =>
-      salida.push({ asignacion_id: m.asignacion_id, mesa: `${nombreDeMesa(m)}, ${fechaConDia(m.fecha)} ${m.hora_inicio}`, texto });
+    const agregar = (aviso: AvisoDeMesa) =>
+      salida.push({ ...aviso, asignacion_id: m.asignacion_id, mesa: `${nombreDeMesa(m)}, ${fechaConDia(m.fecha)} ${m.hora_inicio}` });
+    const anotar = (texto: string) => agregar({ tipo: "dato", texto });
     const l = llamados.get(m.llamado_id ?? 0);
     if (m.estado === "cancelada") {
       anotar(`Está suspendida${m.motivo ? ` (${m.motivo})` : ""}.`);
@@ -362,7 +408,7 @@ function paraRevisar(mesas: Ocurrencia[], todas: Ocurrencia[], turno: Turno) {
     if (l && (m.fecha < l.mesas_desde || m.fecha > l.mesas_hasta)) anotar(`La fecha está fuera de las del ${ordinal(l.numero)} llamado.`);
     if (!m.docente) anotar("Falta quién preside la mesa.");
     if (!m.publica && !m.publica_marcada) anotar("Está marcada como interna: no se va a publicar.");
-    avisosDeCruces(paraCruzar(m), lasOtras(m)).forEach(anotar);
+    avisosDeCruces(paraCruzar(m), lasOtras(m)).forEach(agregar);
   }
   return salida;
 }
