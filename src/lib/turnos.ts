@@ -1,4 +1,7 @@
+import { exigir } from "@/lib/auth";
 import { sql } from "@/lib/db";
+import { Aviso, entero } from "@/lib/formularios";
+import { puedeArea, type Usuario } from "@/lib/permisos";
 import { ensureSchema } from "@/lib/schema";
 
 /** Los turnos de examen, sus llamados y lo que cada carrera publicó. */
@@ -90,4 +93,17 @@ export function avisoSinPublicar(l: { especial: boolean; publicado: boolean; tur
   if (l.especial) return `Es del turno especial «${l.turno}»: no se publica para estudiantes.`;
   if (l.publicado) return null;
   return `Los estudiantes la van a ver cuando la carrera publique sus mesas de «${l.turno}», en la pestaña Exámenes.`;
+}
+
+/** El turno y la carrera de un formulario, si existen y la cuenta puede tocarla. */
+export async function turnoYCarrera(fd: FormData, u: Usuario): Promise<{ turno: Turno; area: { id: number; nombre: string } }> {
+  const turnoId = entero(fd, "turno_id");
+  const turno = (await listarTurnos()).find((t) => t.id === turnoId);
+  if (!turno) throw new Aviso("Ese turno de examen ya no existe.");
+  const [area] = (await sql`
+    SELECT id, nombre FROM areas WHERE id = ${entero(fd, "area_id")} AND tipo = 'carrera'
+  `) as { id: number; nombre: string }[];
+  if (!area) throw new Aviso("Elegí la carrera.");
+  exigir(puedeArea(u, area.id), `Las mesas de ${area.nombre} las maneja quien tiene a cargo esa carrera.`);
+  return { turno, area };
 }

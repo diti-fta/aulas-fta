@@ -12,22 +12,9 @@ import { Aviso, entero, mensajeDeError, texto } from "@/lib/formularios";
 import { conAtencion, ejecutar } from "@/lib/ejecutar";
 import { borrarEventoSuelto } from "@/lib/google";
 import { cuantasMesas, filasDeMesas, ordinal, revisarMesas, type MesaRevisada } from "@/lib/mesas";
-import { listarTurnos, publicacionesDe, ultimaFecha, type Turno } from "@/lib/turnos";
+import { listarTurnos, publicacionesDe, turnoYCarrera, ultimaFecha, type Turno } from "@/lib/turnos";
 import { ErrorPlanilla, leerXlsx } from "@/lib/xlsx";
 import { MAX_ARCHIVO } from "@/lib/limites";
-
-/** El turno y la carrera de un formulario, si existen y la cuenta puede tocarla. */
-async function leerDestino(fd: FormData, u: Usuario): Promise<{ turno: Turno; area: { id: number; nombre: string } }> {
-  const turnoId = entero(fd, "turno_id");
-  const turno = (await listarTurnos()).find((t) => t.id === turnoId);
-  if (!turno) throw new Aviso("Ese turno de examen ya no existe.");
-  const [area] = (await sql`
-    SELECT id, nombre FROM areas WHERE id = ${entero(fd, "area_id")} AND tipo = 'carrera'
-  `) as { id: number; nombre: string }[];
-  if (!area) throw new Aviso("Elegí la carrera.");
-  exigir(puedeArea(u, area.id), `Las mesas de ${area.nombre} las maneja quien tiene a cargo esa carrera.`);
-  return { turno, area };
-}
 
 /* ====================================================================== */
 /* Publicar                                                                */
@@ -35,7 +22,7 @@ async function leerDestino(fd: FormData, u: Usuario): Promise<{ turno: Turno; ar
 
 export async function publicarMesas(fd: FormData): Promise<void> {
   await ejecutar(fd, "/mesas", async (u) => {
-    const { turno, area } = await leerDestino(fd, u);
+    const { turno, area } = await turnoYCarrera(fd, u);
     if (turno.especial) throw new Aviso("Las mesas de un turno especial no se publican.");
     const mesas = await mesasDeTurno(turno.id, area.id);
     if (mesas.length === 0) throw new Aviso("Todavía no hay mesas cargadas para publicar.");
@@ -56,7 +43,7 @@ export async function publicarMesas(fd: FormData): Promise<void> {
 
 export async function ocultarMesas(fd: FormData): Promise<void> {
   await ejecutar(fd, "/mesas", async (u) => {
-    const { turno, area } = await leerDestino(fd, u);
+    const { turno, area } = await turnoYCarrera(fd, u);
     await sql`UPDATE turno_areas SET publicado_at = NULL WHERE turno_id = ${turno.id} AND area_id = ${area.id}`;
     await registrar(u, {
       accion: "ocultar",
@@ -73,7 +60,7 @@ const MAX_NOTAS = 6000;
 
 export async function guardarNotas(fd: FormData): Promise<void> {
   await ejecutar(fd, "/mesas", async (u) => {
-    const { turno, area } = await leerDestino(fd, u);
+    const { turno, area } = await turnoYCarrera(fd, u);
     const notas = texto(fd, "notas")?.replace(/\r\n?/g, "\n") ?? null;
     if (notas && notas.length > MAX_NOTAS) throw new Aviso(`La información no puede pasar de ${MAX_NOTAS} caracteres.`);
     await sql`
@@ -119,7 +106,7 @@ export async function importarMesas(_prev: ResultadoCarga, fd: FormData): Promis
   try {
     const u = await exigirUsuario();
     await ensureSchema();
-    const { turno, area } = await leerDestino(fd, u);
+    const { turno, area } = await turnoYCarrera(fd, u);
 
     const archivo = fd.get("archivo");
     if (!(archivo instanceof File) || archivo.size === 0) return fallo("Elegí el archivo de Excel.");
@@ -240,7 +227,7 @@ export async function importarMesas(_prev: ResultadoCarga, fd: FormData): Promis
 /** Para deshacer una carga equivocada. Solo lo que no se publicó y todavía no pasó. */
 export async function borrarMesas(fd: FormData): Promise<void> {
   await ejecutar(fd, "/mesas", async (u) => {
-    const { turno, area } = await leerDestino(fd, u);
+    const { turno, area } = await turnoYCarrera(fd, u);
     if (fd.get("confirmar") !== "si") throw new Aviso("Para borrar, marcá la casilla de confirmación.");
     if ((await publicacionesDe(turno.id)).get(area.id)?.publicado_ms) {
       throw new Aviso("Las mesas están publicadas. Primero dejá de publicarlas.");

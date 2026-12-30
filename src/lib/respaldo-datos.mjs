@@ -20,6 +20,10 @@ const TABLAS = [
   { nombre: "asignaciones", orden: "t.id" },
   { nombre: "ocurrencias", orden: "t.id" },
   { nombre: "registro", orden: "t.id" },
+  { nombre: "docentes", orden: "t.id" },
+  { nombre: "docente_nombres", orden: "t.area_id, t.escrito" },
+  { nombre: "propuestas", orden: "t.id" },
+  { nombre: "propuesta_respuestas", orden: "t.id" },
 ];
 
 /**
@@ -69,7 +73,7 @@ function insertar(tabla, filas, { sin = [], donde = "", alFinal = "", valores = 
 }
 
 /** Los números automáticos siguen después del último que haya. */
-const contadores = ["aulas", "areas", "materias", "feriados", "usuarios", "turnos", "llamados", "asignaciones", "ocurrencias", "registro"].map(
+const contadores = ["aulas", "areas", "materias", "feriados", "usuarios", "turnos", "llamados", "asignaciones", "ocurrencias", "registro", "docentes", "propuestas", "propuesta_respuestas"].map(
   (t) => `SELECT setval(pg_get_serial_sequence('${t}', 'id'), COALESCE((SELECT MAX(id) FROM ${t}), 0) + 1, false)`
 );
 
@@ -89,8 +93,8 @@ export function sentenciasRestaurar(copia, { completa = false, asignaciones = nu
 
   if (completa) {
     return [
-      // Los turnos de examen se vacían solo si la copia los trae.
-      `TRUNCATE ocurrencias, asignaciones, ${t.turnos ? "turnos, llamados, " : ""}turno_areas, registro, usuario_areas, usuarios, materias, feriados, areas, aulas`,
+      // Los turnos de examen y los docentes se vacían solo si la copia los trae.
+      `TRUNCATE propuesta_respuestas, propuestas, docente_nombres, ${t.docentes ? "docentes, " : ""}ocurrencias, asignaciones, ${t.turnos ? "turnos, llamados, " : ""}turno_areas, registro, usuario_areas, usuarios, materias, feriados, areas, aulas`,
       insertar("app_config", t.app_config, {
         alFinal: "ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value",
       }),

@@ -204,6 +204,27 @@ async function firmar(payload: string): Promise<string> {
   return bytesAHex(firma);
 }
 
+/**
+ * Un valor con su firma, para mandarlo afuera (un enlace, una cookie) y saber
+ * al volver que lo hizo esta app. `uso` separa unos de otros: lo firmado para
+ * una cosa no sirve para otra.
+ */
+export async function sellar(uso: string, valor: string): Promise<string> {
+  return `${valor}.${(await firmar(`${uso}:${valor}`)).slice(0, 40)}`;
+}
+
+/** El valor, si la firma es buena. */
+export async function abrirSello(uso: string, sellado: string | undefined): Promise<string | null> {
+  const corte = sellado?.lastIndexOf(".") ?? -1;
+  if (!sellado || corte < 1) return null;
+  const valor = sellado.slice(0, corte);
+  const bueno = await sellar(uso, valor);
+  if (bueno.length !== sellado.length) return null;
+  let distinto = 0;
+  for (let i = 0; i < bueno.length; i++) distinto |= bueno.charCodeAt(i) ^ sellado.charCodeAt(i);
+  return distinto === 0 ? valor : null;
+}
+
 /* ---------- primer ingreso ---------- */
 
 export async function hayUsuarios(): Promise<boolean> {

@@ -1,9 +1,10 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { AlertTriangle, Download, Eye, EyeOff, Info, Plus, Send, Trash2, Users } from "lucide-react";
+import { AlertTriangle, Download, Eye, EyeOff, Info, MailCheck, Plus, Send, Trash2, Users } from "lucide-react";
 import { usuarioActual } from "@/lib/auth";
-import { areasPermitidas, puedeAulasYFeriados } from "@/lib/permisos";
+import { areasPermitidas, puedeAulasYFeriados, puedeCuentas } from "@/lib/permisos";
+import { estadoCorreo } from "@/lib/correo";
 import { listarAreas, listarMaterias, mesasDeTurno, type Ocurrencia } from "@/lib/datos";
 import { aniosDeClase, comisionesDe, comisionesEn, nombreCorto, slugCarrera, textoDeAnios } from "@/lib/clases";
 import { fechaConDia, hoy, periodo } from "@/lib/fechas";
@@ -66,10 +67,11 @@ export default async function Mesas({ searchParams }: { searchParams: Promise<Pa
   }
 
   const carrera = carreras.find((c) => String(c.id) === p.carrera) ?? carreras[0];
-  const [todas, publicaciones, materias] = await Promise.all([
+  const [todas, publicaciones, materias, correo] = await Promise.all([
     mesasDeTurno(turno.id),
     publicacionesDe(turno.id),
     listarMaterias(true),
+    estadoCorreo(),
   ]);
   const mesas = todas.filter((m) => m.area_id === carrera.id);
   const publicacion = publicaciones.get(carrera.id);
@@ -194,6 +196,13 @@ export default async function Mesas({ searchParams }: { searchParams: Promise<Pa
               <Download className="h-4 w-4" />
               Descargar Excel
             </a>
+          )}
+          {/* Hasta que se habiliten los envíos, solo para probarla. */}
+          {mesas.length > 0 && (correo.habilitado || puedeCuentas(usuario)) && (
+            <Link href={`/mesas/propuesta?turno=${turno.id}&carrera=${carrera.id}`} className={botonSecundario}>
+              <MailCheck className="h-4 w-4" />
+              Propuesta a los docentes{!correo.habilitado && " (prueba)"}
+            </Link>
           )}
           {publicada && (
             <form action={ocultarMesas}>

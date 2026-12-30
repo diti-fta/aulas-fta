@@ -8,7 +8,7 @@
  * Al cambiar estas sentencias hay que subir SCHEMA_VERSION: si no, la
  * migración no llega a las bases que ya existen.
  */
-export const SCHEMA_VERSION = 8;
+export const SCHEMA_VERSION = 9;
 
 export const SCHEMA_STATEMENTS = [
   // Necesaria para que la base misma impida dos usos del mismo aula que se
@@ -331,6 +331,74 @@ export const SCHEMA_STATEMENTS = [
        INSERT INTO app_config (key, value) VALUES ('examenes_de_una_hora', cuantos::text);
      END IF;
    END $$`,
+
+  /* ---------- propuesta de mesas a los docentes (versión 9) ---------- */
+
+  // El listado de docentes con su correo. Las mesas los nombran con texto
+  // libre; quién es quién lo resuelve src/lib/docentes.ts.
+  `CREATE TABLE IF NOT EXISTS docentes (
+     id         SERIAL PRIMARY KEY,
+     nombre     TEXT NOT NULL,
+     email      TEXT NOT NULL UNIQUE CHECK (email = lower(email)),
+     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+   )`,
+
+  // Lo que la coordinación aclaró de un nombre dudoso: «Pérez», en una carrera,
+  // es tal docente. Con docente_id NULL es alguien de afuera de la facultad y
+  // no se le escribe. `escrito` va normalizado.
+  `CREATE TABLE IF NOT EXISTS docente_nombres (
+     area_id    INTEGER NOT NULL REFERENCES areas(id) ON DELETE CASCADE,
+     escrito    TEXT NOT NULL,
+     docente_id INTEGER REFERENCES docentes(id) ON DELETE CASCADE,
+     PRIMARY KEY (area_id, escrito)
+   )`,
+
+  // Hasta qué día (inclusive) los docentes pueden responder.
+  `ALTER TABLE turno_areas ADD COLUMN IF NOT EXISTS plazo_docentes DATE`,
+
+  // Un correo a un docente con sus mesas de una carrera en un turno. Guarda el
+  // nombre y el correo de ese momento. Las de `prueba` van a un correo propio,
+  // con las mesas de un docente, y no cuentan.
+  `CREATE TABLE IF NOT EXISTS propuestas (
+     id          SERIAL PRIMARY KEY,
+     turno_id    INTEGER NOT NULL REFERENCES turnos(id) ON DELETE CASCADE,
+     area_id     INTEGER NOT NULL REFERENCES areas(id) ON DELETE CASCADE,
+     docente_id  INTEGER REFERENCES docentes(id) ON DELETE SET NULL,
+     nombre      TEXT NOT NULL,
+     email       TEXT NOT NULL,
+     prueba      BOOLEAN NOT NULL DEFAULT FALSE,
+     responder_a TEXT,
+     enviado_at  TIMESTAMPTZ,
+     recordado_at TIMESTAMPTZ,
+     visto_at    TIMESTAMPTZ,
+     error       TEXT,
+     created_at  TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+     UNIQUE (turno_id, area_id, docente_id, prueba)
+   )`,
+
+  // Cada respuesta, sin pisar las anteriores: es la constancia. Se guarda qué
+  // decía la mesa al responder; si después cambia de día u hora, esa respuesta
+  // deja de valer y hay que pedir otra. `identidad` es la cuenta de Google con
+  // la que entró, o NULL si respondió solo con el enlace.
+  `CREATE TABLE IF NOT EXISTS propuesta_respuestas (
+     id            SERIAL PRIMARY KEY,
+     propuesta_id  INTEGER NOT NULL REFERENCES propuestas(id) ON DELETE CASCADE,
+     asignacion_id INTEGER REFERENCES asignaciones(id) ON DELETE SET NULL,
+     mesa          TEXT NOT NULL,
+     fecha         DATE NOT NULL,
+     hora_inicio   TIME NOT NULL,
+     hora_fin      TIME NOT NULL,
+     acepta        BOOLEAN NOT NULL,
+     motivo        TEXT,
+     identidad     TEXT,
+     momento       TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+     resuelto_at   TIMESTAMPTZ,
+     resuelto_por  TEXT,
+     resolucion    TEXT,
+     CHECK (acepta OR motivo IS NOT NULL)
+   )`,
+
+  `CREATE INDEX IF NOT EXISTS propuesta_respuestas_idx ON propuesta_respuestas (propuesta_id)`,
 
   /* ---------- datos iniciales (solo si la tabla está vacía) ---------- */
 

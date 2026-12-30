@@ -2,7 +2,7 @@ import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
 import { usuarioActual } from "@/lib/auth";
 import { puedeCuentas } from "@/lib/permisos";
-import { ALCANCES, credenciales, origen, redireccion } from "@/lib/google";
+import { ALCANCES, ALCANCE_CORREO, credenciales, origen, redireccion } from "@/lib/google";
 import { conAviso } from "@/lib/formularios";
 
 export const dynamic = "force-dynamic";
@@ -40,7 +40,7 @@ export async function GET() {
     client_id: cred.id,
     redirect_uri: await redireccion(),
     response_type: "code",
-    scope: ALCANCES.join(" "),
+    scope: [...ALCANCES, ALCANCE_CORREO].join(" "),
     access_type: "offline",
     // Siempre pide el permiso de nuevo: es la única forma de que Google
     // vuelva a entregar el refresh token si ya se había conectado antes.

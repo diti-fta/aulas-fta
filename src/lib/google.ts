@@ -31,6 +31,12 @@ export const ALCANCES = [
   "https://www.googleapis.com/auth/drive.file",
 ];
 
+/**
+ * Mandar correos desde la cuenta conectada (src/lib/correo.ts). Se pide junto
+ * con los demás, pero si no lo dan, el resto funciona igual.
+ */
+export const ALCANCE_CORREO = "https://www.googleapis.com/auth/gmail.send";
+
 const API = "https://www.googleapis.com/calendar/v3";
 const TOKEN = "https://oauth2.googleapis.com/token";
 const ESPERA_MS = 10_000;
@@ -195,8 +201,17 @@ async function pedir(url: string, init: RequestInit, intento = 1): Promise<Respo
   }
 }
 
-/** Cambia el código que devuelve Google al volver de su pantalla por los permisos. */
-export async function canjearCodigo(codigo: string): Promise<void> {
+type Permisos = {
+  access_token?: string;
+  expires_in?: number;
+  refresh_token?: string;
+  scope?: string;
+  id_token?: string;
+  error?: string;
+};
+
+/** Cambia por permisos el código que devuelve Google al volver de su pantalla. */
+async function canjear(codigo: string): Promise<Permisos & { access_token: string }> {
   const cred = credenciales();
   if (!cred) throw new ErrorGoogle("Faltan GOOGLE_CLIENT_ID y GOOGLE_CLIENT_SECRET en el servidor.");
   const r = await pedir(TOKEN, {
@@ -210,13 +225,7 @@ export async function canjearCodigo(codigo: string): Promise<void> {
       grant_type: "authorization_code",
     }),
   });
-  const datos = (await r.json().catch(() => ({}))) as {
-    access_token?: string;
-    expires_in?: number;
-    refresh_token?: string;
-    scope?: string;
-    error?: string;
-  };
+  const datos = (await r.json().catch(() => ({}))) as Permisos;
   if (!r.ok || !datos.access_token) {
     if (datos.error === "invalid_client") {
       throw new ErrorGoogle(
@@ -225,6 +234,31 @@ export async function canjearCodigo(codigo: string): Promise<void> {
     }
     throw new ErrorGoogle(`Google no aceptó el permiso (${datos.error ?? r.status}).`);
   }
+  return { ...datos, access_token: datos.access_token };
+}
+
+/**
+ * Con qué cuenta entró alguien que solo tenía que mostrar quién es. El dato
+ * viene directo de Google por una conexión segura, así que no hace falta
+ * controlar la firma del id_token.
+ */
+export async function correoDeQuienEntro(codigo: string): Promise<string> {
+  const { id_token } = await canjear(codigo);
+  try {
+    const datos = JSON.parse(Buffer.from(id_token!.split(".")[1], "base64url").toString("utf8")) as {
+      email?: string;
+      email_verified?: boolean;
+    };
+    if (datos.email && datos.email_verified) return datos.email.toLowerCase();
+  } catch {
+    // Sin id_token, o ilegible.
+  }
+  throw new ErrorGoogle("Google no confirmó tu cuenta. Probá de nuevo.");
+}
+
+/** Guarda la conexión de la cuenta que va a manejar el calendario, las copias y los correos. */
+export async function canjearCodigo(codigo: string): Promise<void> {
+  const datos = await canjear(codigo);
   if (!datos.refresh_token) {
     throw new ErrorGoogle(
       `Google no entregó un permiso permanente. Quitá el acceso de «${NOMBRE}» en myaccount.google.com/permissions y volvé a conectar.`
@@ -250,6 +284,8 @@ export async function canjearCodigo(codigo: string): Promise<void> {
   await guardar(CLAVES.token, await cifrar(datos.refresh_token));
   await guardar(CLAVES.cuenta, cuenta);
   await guardar("google_drive", "si");
+  if (concedidos.includes(ALCANCE_CORREO)) await guardar("google_correo", "si");
+  else await sql`DELETE FROM app_config WHERE key = 'google_correo'`;
   // Si es otra cuenta, hay que volver a elegir el calendario.
   if (anterior !== cuenta) {
     await sql`DELETE FROM app_config WHERE key IN (${CLAVES.calendario}, ${CLAVES.nombre})`;
@@ -260,8 +296,12 @@ export async function canjearCodigo(codigo: string): Promise<void> {
 /** El permiso de una hora, guardado en memoria mientras dure la función. */
 let accesoEnMemoria: { token: string; vence: number } | null = null;
 
-export async function acceso(): Promise<string> {
-  if (accesoEnMemoria && accesoEnMemoria.vence > Date.now() + 60_000) return accesoEnMemoria.token;
+/**
+ * Con `nuevo` no usa el que tenga en memoria: puede ser de antes de volver a
+ * conectar, y no traer un permiso que se dio recién.
+ */
+export async function acceso({ nuevo = false } = {}): Promise<string> {
+  if (!nuevo && accesoEnMemoria && accesoEnMemoria.vence > Date.now() + 60_000) return accesoEnMemoria.token;
   const cred = credenciales();
   if (!cred) throw new ErrorGoogle("Faltan GOOGLE_CLIENT_ID y GOOGLE_CLIENT_SECRET en el servidor.");
   const guardado = (await leerConfig()).get(CLAVES.token);

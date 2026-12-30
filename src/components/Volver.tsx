@@ -23,6 +23,7 @@ const NOMBRES: [string, string][] = [
   ["/agenda", "Agenda"],
   ["/disponibilidad", "Disponibilidad"],
   ["/asignar", "Asignar aula"],
+  ["/mesas/propuesta", "Propuesta a los docentes"],
   ["/mesas", "Exámenes"],
   ["/admin/registro", "Registro"],
 ];

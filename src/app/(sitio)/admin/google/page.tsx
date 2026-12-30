@@ -4,6 +4,7 @@ import { desconectarGoogle, guardarCalendarioGoogle, hacerCopiaAhora } from "../
 import { estadoRespaldo } from "@/lib/respaldo";
 import { fechaLarga } from "@/lib/fechas";
 import { exigirSeccion } from "@/lib/paginas";
+import { estadoCorreo } from "@/lib/correo";
 import { conexion, ErrorGoogle, listarCalendarios, redireccion, type Calendario } from "@/lib/google";
 import { Aviso } from "@/components/Aviso";
 import { EnlaceQueSale } from "@/components/Embebida";
@@ -17,7 +18,7 @@ export default async function GoogleCalendar({ searchParams }: { searchParams: P
   await exigirSeccion("/admin/google");
   const c = await conexion();
   const vuelta = await redireccion();
-  const copia = await estadoRespaldo();
+  const [copia, correo] = await Promise.all([estadoRespaldo(), estadoCorreo()]);
 
   let calendarios: Calendario[] = [];
   let problema: string | null = null;
@@ -56,7 +57,8 @@ export default async function GoogleCalendar({ searchParams }: { searchParams: P
           <div className="space-y-3">
             <p>
               Entrá con la cuenta <strong>dueña del calendario compartido</strong> (tecnologia.fta@upc.edu.ar) y aceptá los
-              tres permisos: ver la lista de calendarios, manejar eventos y guardar en Drive las copias de seguridad.
+              cuatro permisos: ver la lista de calendarios, manejar eventos, guardar en Drive las copias de seguridad y
+              mandar correos.
             </p>
             {/* No un <Link>: la ruta redirige a Google. */}
             <EnlaceQueSale href="/api/google/conectar" className={botonPrimario}>
@@ -74,6 +76,14 @@ export default async function GoogleCalendar({ searchParams }: { searchParams: P
                 <dt className="text-xs text-zinc-500 dark:text-zinc-400">Calendario para los eventos</dt>
                 <dd className={c.calendarioId ? "" : "text-amber-700 dark:text-amber-400"}>
                   {c.calendarioNombre ?? "Sin elegir: todavía no se crean eventos"}
+                </dd>
+              </div>
+              <div className="sm:col-span-2">
+                <dt className="text-xs text-zinc-500 dark:text-zinc-400">Correos a los docentes</dt>
+                <dd className={correo.permiso ? "" : "text-amber-700 dark:text-amber-400"}>
+                  {correo.permiso
+                    ? "Con permiso para mandarlos desde esta cuenta"
+                    : "Falta el permiso: usá «Volver a conectar» y marcá todos los permisos"}
                 </dd>
               </div>
             </dl>

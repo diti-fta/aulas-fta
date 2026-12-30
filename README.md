@@ -22,6 +22,8 @@ de 2025), cuyo export crudo quedó en `../anything/` como respaldo.
 - **Exámenes** (con contraseña, `/mesas`): las mesas de examen de cada carrera.
   Se cargan una por una o desde un Excel, se revisan y la coordinación las
   publica.
+- **Propuesta a los docentes** (`/mesas/propuesta`): cada docente recibe por
+  correo sus mesas y las acepta o pide un cambio, sin tener cuenta en la app.
 - **Exámenes finales** (pública, `/examenes`): lo que publicó cada carrera, por
   llamado, con versión para imprimir.
 - **Pantalla** (`/pantalla`): para el televisor de la entrada. Lo que queda del
@@ -87,6 +89,30 @@ los vocales. Si no se dice otra cosa dura una hora (`DURACION_EXAMEN_MIN` en
   amarillo; dos mesas que comparten el aula, plegadas, porque es lo habitual.
   Ninguno impide publicar.
 - Las listas de mesas tienen nombres de docentes: no van al repositorio.
+
+## Propuesta a los docentes
+
+La coordinación manda a cada docente un correo con sus mesas y un enlace propio
+(`/propuesta/<número>.<firma>`). El docente entra con su cuenta de Google de la
+universidad (solo se lee el correo), acepta o pide un cambio, y cada respuesta
+queda en `propuesta_respuestas` con el día, la hora y la cuenta. Nunca se pisa
+una respuesta: si pasa algo después, se agrega otra.
+
+- Una respuesta vale para el día y el horario que tenía la mesa. Si cambian, hay
+  que pedir otra; si cambia solo el aula, no.
+- Quién es cada nombre de las mesas sale del listado de Administración →
+  Docentes (`src/lib/docentes.ts`). Lo dudoso lo aclara la coordinación, y a
+  quien es de afuera de la facultad no se le escribe.
+- Con un correo que no es @upc.edu.ar no se puede confirmar la cuenta: alcanza
+  el enlace, y queda anotado así.
+- Los correos salen con la API de Gmail desde la cuenta conectada en
+  Administración → Google Calendar. Hace falta la API habilitada en el proyecto
+  de Google Cloud y volver a conectar para dar el permiso.
+- **Arranca en modo de prueba**: hasta que la administración total lo habilite
+  en Administración → Docentes, todo correo que no vaya a la dirección de prueba
+  se rechaza (`enviarCorreo`, en `src/lib/correo.ts`).
+
+El listado de docentes no va al repo, que es público.
 
 ## Copias de seguridad
 
