@@ -8,7 +8,7 @@
  * Al cambiar estas sentencias hay que subir SCHEMA_VERSION: si no, la
  * migración no llega a las bases que ya existen.
  */
-export const SCHEMA_VERSION = 10;
+export const SCHEMA_VERSION = 11;
 
 export const SCHEMA_STATEMENTS = [
   // Necesaria para que la base misma impida dos usos del mismo aula que se
@@ -400,17 +400,23 @@ export const SCHEMA_STATEMENTS = [
 
   `CREATE INDEX IF NOT EXISTS propuesta_respuestas_idx ON propuesta_respuestas (propuesta_id)`,
 
-  // (versión 10) Qué día y hora sabe el docente de cada mesa, por el último
-  // correo o por lo que respondió: { "<asignacion_id>": "2027-03-03 20:00-21:00" }.
-  // Si la mesa dice otra cosa, falta avisarle.
+  // (versión 11) Qué sabe el docente de cada mesa, por el último correo o por lo
+  // que respondió: { "<asignacion_id>": { "cuando": "2027-03-03 20:00-21:00",
+  // "mesa": descripción, "docente": quién preside, "acompanantes": los demás } }.
+  // Lo que ya no coincide es lo que falta informarle.
   `ALTER TABLE propuestas ADD COLUMN IF NOT EXISTS avisadas JSONB`,
+  // En la versión 10 era solo el «cuando».
   `UPDATE propuestas p
       SET avisadas = (
-            SELECT jsonb_object_agg(r.asignacion_id, to_char(r.fecha, 'YYYY-MM-DD') || ' ' || to_char(r.hora_inicio, 'HH24:MI') || '-' || to_char(r.hora_fin, 'HH24:MI'))
-              FROM (SELECT DISTINCT ON (asignacion_id) * FROM propuesta_respuestas
-                     WHERE propuesta_id = p.id AND asignacion_id IS NOT NULL ORDER BY asignacion_id, id DESC) r
+            SELECT jsonb_object_agg(e.key, jsonb_build_object(
+                     'cuando', e.value,
+                     'mesa', (SELECT r.mesa FROM propuesta_respuestas r
+                               WHERE r.propuesta_id = p.id AND r.asignacion_id = e.key::int ORDER BY r.id DESC LIMIT 1),
+                     'docente', a.docente,
+                     'acompanantes', a.acompanantes))
+              FROM jsonb_each(p.avisadas) e LEFT JOIN asignaciones a ON a.id = e.key::int
           )
-    WHERE avisadas IS NULL AND enviado_at IS NOT NULL`,
+    WHERE EXISTS (SELECT 1 FROM jsonb_each(p.avisadas) e WHERE jsonb_typeof(e.value) = 'string')`,
 
   /* ---------- datos iniciales (solo si la tabla está vacía) ---------- */
 

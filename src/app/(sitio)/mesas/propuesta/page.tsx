@@ -11,7 +11,7 @@ import { fechaConDia, fechaLarga, hoy } from "@/lib/fechas";
 import { conAviso } from "@/lib/formularios";
 import { cuantasMesas, nombreDeMesa } from "@/lib/mesas";
 import { puedeArea, puedeCuentas } from "@/lib/permisos";
-import { cuandoEra, faltaResponder, verConvocatoria, versionDe, type EstadoDeMesa, type MesaDeDocente, type Propuesta } from "@/lib/propuestas";
+import { cambioParaResponder, cuandoEra, faltaResponder, verConvocatoria, versionDe, type EstadoDeMesa, type MesaDeDocente, type Propuesta, type Salida } from "@/lib/propuestas";
 import { momentoLegible } from "@/lib/registro";
 import { listarTurnos } from "@/lib/turnos";
 import { Aviso } from "@/components/Aviso";
@@ -60,9 +60,10 @@ export default async function PropuestaADocentes({ searchParams }: { searchParam
   const mandadas = c.citados.filter((x) => x.propuesta?.enviado_ms);
   const conCambio = mandadas.filter((x) => x.mesas.some((m) => m.estado === "cambio"));
   const faltan = mandadas.filter((x) => x.mesas.some(faltaResponder));
-  const completos = mandadas.filter((x) => x.mesas.every((m) => m.estado === "aceptada"));
-  const sinAvisar = mandadas.filter((x) => x.mesas.some((m) => m.novedad));
+  const completos = mandadas.filter((x) => x.mesas.length > 0 && x.mesas.every((m) => m.estado === "aceptada"));
+  const sinAvisar = mandadas.filter((x) => x.salidas.length > 0 || x.mesas.some((m) => m.novedad));
   const vencido = c.plazo !== null && c.plazo < hoy();
+  const frenaElPlazo = vencido && sinAvisar.some((x) => x.mesas.some(cambioParaResponder));
   // Primero lo que pide una decisión; al final, lo que ya está.
   const orden = (x: (typeof c.citados)[number]) =>
     conCambio.includes(x) || sinAvisar.includes(x) ? 0 : x.propuesta?.error ? 1 : sinMandar.includes(x) ? 2 : faltan.includes(x) ? 3 : 4;
@@ -142,10 +143,12 @@ export default async function PropuestaADocentes({ searchParams }: { searchParam
                 Falta avisar cambios a {sinAvisar.length} {sinAvisar.length === 1 ? "docente" : "docentes"}
               </h2>
               <p className="mt-1">
-                Tienen mesas que cambiaron después de su último correo: {sinAvisar.map((x) => x.docente.nombre).join(", ")}.{" "}
-                {vencido ? "Para que puedan responder, primero corré el plazo." : "Informales cómo quedaron para que las acepten o pidan otro cambio."}
+                Sus mesas cambiaron después de su último correo: {sinAvisar.map((x) => x.docente.nombre).join(", ")}.{" "}
+                {frenaElPlazo
+                  ? "Alguno tiene que aceptar otro día u horario: para que pueda responder, primero corré el plazo."
+                  : "Si cambió el día o el horario, el correo pide responder de nuevo; si no, es solo un aviso."}
               </p>
-              {!vencido && (
+              {!frenaElPlazo && (
                 <form action={avisarCambios} className="mt-3">
                   {ocultos}
                   <button type="submit" className={botonPrimario}>
@@ -249,7 +252,7 @@ export default async function PropuestaADocentes({ searchParams }: { searchParam
                     <label htmlFor="docente_id" className={etiqueta}>Docente</label>
                     <select id="docente_id" name="docente_id" required defaultValue="" className={campo}>
                       <option value="">Elegí…</option>
-                      {c.citados.map((x) => (
+                      {c.citados.filter((x) => x.mesas.length > 0).map((x) => (
                         <option key={x.docente.id} value={x.docente.id}>
                           {x.docente.nombre} ({cuantasMesas(x.mesas.length)})
                         </option>
@@ -265,7 +268,7 @@ export default async function PropuestaADocentes({ searchParams }: { searchParam
                   <>
                     <ul className="divide-y divide-zinc-100 rounded-lg border border-zinc-200 dark:divide-zinc-800 dark:border-zinc-800">
                       {c.pruebas.map((x) => (
-                        <FilaDocente key={x.propuesta.id} nombre={x.propuesta.nombre} propuesta={x.propuesta} mesas={x.mesas} ocultos={ocultos} puedeEscribir={!vencido && correo.permiso} />
+                        <FilaDocente key={x.propuesta.id} nombre={x.propuesta.nombre} propuesta={x.propuesta} mesas={x.mesas} salidas={x.salidas} ocultos={ocultos} vencido={vencido} puedeEscribir={correo.permiso} />
                       ))}
                     </ul>
                     <form action={borrarPruebas}>
@@ -303,8 +306,10 @@ export default async function PropuestaADocentes({ searchParams }: { searchParam
                   email={x.docente.email}
                   propuesta={x.propuesta}
                   mesas={x.mesas}
+                  salidas={x.salidas}
                   ocultos={ocultos}
-                  puedeEscribir={!vencido && correo.habilitado}
+                  vencido={vencido}
+                  puedeEscribir={correo.habilitado}
                 />
               ))}
             </ul>
@@ -373,19 +378,23 @@ function FilaDocente({
   email,
   propuesta,
   mesas,
+  salidas,
   ocultos,
-  puedeEscribir = false,
+  vencido,
+  puedeEscribir,
 }: {
   nombre: string;
   email?: string;
   propuesta: Propuesta | null;
   mesas: MesaDeDocente[];
+  salidas: Salida[];
   ocultos: React.ReactNode;
-  puedeEscribir?: boolean;
+  vencido: boolean;
+  puedeEscribir: boolean;
 }) {
   const cuantas = (e: EstadoDeMesa) => mesas.filter((m) => m.estado === e).length;
   const pendientes = mesas.filter(faltaResponder).length;
-  const porAvisar = mesas.filter((m) => m.novedad).length;
+  const porAvisar = mesas.filter((m) => m.novedad).length + salidas.length;
   const mandada = Boolean(propuesta?.enviado_ms);
   return (
     <li className="text-sm">
@@ -479,10 +488,12 @@ function FilaDocente({
                 )}
                 {(m.novedad || m.estado === "distinta") && (
                   <p className="mt-1 text-xs text-zinc-600 dark:text-zinc-300">
-                    {m.novedad?.antes === null && "Se sumó después de su último correo. "}
+                    {m.novedad?.nueva && "Se sumó después de su último correo. "}
                     {/* Si es la misma fecha que respondió, alcanza con lo que sigue. */}
-                    {m.novedad?.antes && !(m.respuesta && m.novedad.antes === versionDe(m.respuesta)) &&
-                      `Lo último que sabe es que era ${cuandoEra(m.novedad.antes)}. `}
+                    {m.novedad?.cuando && !(m.respuesta && m.novedad.cuando === versionDe(m.respuesta)) &&
+                      `Lo último que sabe es que era ${cuandoEra(m.novedad.cuando)}. `}
+                    {m.novedad?.integrantes &&
+                      `Cambiaron los integrantes. Antes: ${m.novedad.integrantes}.${m.estado === "aceptada" ? " Ya la aceptó: no tiene que responder de nuevo. " : " "}`}
                     {m.estado === "distinta" &&
                       `${m.respuesta!.acepta ? "Había aceptado" : "Había pedido cambiar"} ${fechaConDia(m.respuesta!.fecha)} ${m.respuesta!.hora_inicio}${
                         m.respuesta!.motivo ? `: «${m.respuesta!.motivo}»` : "."
@@ -496,8 +507,17 @@ function FilaDocente({
                 )}
               </li>
             ))}
+            {salidas.map((s) => (
+              <li key={s.asignacion_id} className="rounded-lg border border-dashed border-zinc-300 px-3 py-2 dark:border-zinc-700">
+                <div className="flex flex-wrap items-baseline justify-between gap-x-4">
+                  <span className="text-zinc-500 line-through dark:text-zinc-400">{s.mesa}</span>
+                  <span className={POR_AVISAR.clase}>{POR_AVISAR.texto}</span>
+                </div>
+                <p className="mt-1 text-xs text-zinc-600 dark:text-zinc-300">Ya no la toma, y todavía no lo sabe.</p>
+              </li>
+            ))}
           </ul>
-          {puedeEscribir && mandada && porAvisar > 0 && (
+          {puedeEscribir && mandada && porAvisar > 0 && !(vencido && mesas.some(cambioParaResponder)) && (
             <form action={avisarCambios} className="flex flex-wrap items-center gap-3">
               {ocultos}
               <input type="hidden" name="propuesta_id" value={propuesta!.id} />
@@ -505,10 +525,12 @@ function FilaDocente({
                 <Send className="h-4 w-4" />
                 Informar cambios realizados
               </button>
-              <span className="text-xs text-zinc-500 dark:text-zinc-400">Le llega un correo para aceptar o pedir otro cambio.</span>
+              <span className="text-xs text-zinc-500 dark:text-zinc-400">
+                {mesas.some(cambioParaResponder) ? "Le llega un correo para aceptar o pedir otro cambio." : "Le llega un correo. No tiene que responder nada."}
+              </span>
             </form>
           )}
-          {puedeEscribir && mandada && porAvisar === 0 && pendientes > 0 && (
+          {puedeEscribir && !vencido && mandada && porAvisar === 0 && pendientes > 0 && (
             <form action={recordar}>
               {ocultos}
               <input type="hidden" name="propuesta_id" value={propuesta!.id} />

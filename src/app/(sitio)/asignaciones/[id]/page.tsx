@@ -103,7 +103,8 @@ export default async function DetalleAsignacion({
             <CalendarClock className="mt-0.5 h-4 w-4 shrink-0" />
             <span>
               <strong>{sinAvisar.nombres.join(", ")}</strong> todavía no {sinAvisar.nombres.length === 1 ? "sabe" : "saben"} de este
-              cambio. Con el correo {sinAvisar.nombres.length === 1 ? "puede" : "pueden"} aceptarlo o pedir otro.
+              cambio. Se {sinAvisar.nombres.length === 1 ? "le" : "les"} informa por correo y, si cambió el día o el horario,{" "}
+              {sinAvisar.nombres.length === 1 ? "responde" : "responden"} de nuevo.
             </span>
           </p>
           <form action={avisarCambios}>

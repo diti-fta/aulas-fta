@@ -10,6 +10,7 @@ import { esFecha, fechaCorta, hoy } from "@/lib/fechas";
 import { Aviso, entero, texto } from "@/lib/formularios";
 import { puedeCuentas, type Usuario } from "@/lib/permisos";
 import {
+  cambioParaResponder,
   faltaResponder,
   mandarPropuesta,
   mandarVarias,
@@ -144,8 +145,8 @@ export async function recordar(fd: FormData): Promise<void> {
 }
 
 /**
- * Los cambios, a quienes tienen una mesa que cambió, o se sumó, después de su
- * último correo: a uno (`propuesta_id`), a los de una mesa (`asignacion_id`) o a todos.
+ * Los cambios en sus mesas después del último correo: otro día u horario, otros
+ * integrantes, una mesa que se suma o una que ya no toman. Se les escribe a uno (`propuesta_id`), a los de una mesa (`asignacion_id`) o a todos.
  */
 export async function avisarCambios(fd: FormData): Promise<void> {
   await ejecutar(fd, "/mesas", (u) => volverAEscribir(fd, u, "cambio"));
@@ -162,28 +163,34 @@ async function volverAEscribir(fd: FormData, u: Usuario, motivo: "recordatorio" 
     // los envíos no estén habilitados, desde su mesa.
     ...((uno !== null || (mesa !== null && !correo.habilitado)) && puedeCuentas(u) ? c.pruebas.map((x) => ({ ...x, docente: null })) : []),
   ]
-    .map((x) => ({ ...x, mesas: x.mesas.filter((m) => (motivo === "cambio" ? m.novedad !== null : faltaResponder(m))) }))
+    .map((x) => ({
+      ...x,
+      mesas: x.mesas.filter((m) => (motivo === "cambio" ? m.novedad !== null : faltaResponder(m))),
+      salidas: motivo === "cambio" ? x.salidas : [],
+    }))
     .filter(
       (x) =>
         x.propuesta?.enviado_ms &&
-        x.mesas.length > 0 &&
+        x.mesas.length + x.salidas.length > 0 &&
         (uno === null || x.propuesta.id === uno) &&
-        (mesa === null || x.mesas.some((m) => m.mesa.asignacion_id === mesa))
+        (mesa === null || x.mesas.some((m) => m.mesa.asignacion_id === mesa) || x.salidas.some((s) => s.asignacion_id === mesa))
     );
   const aEscribir = elegidos.filter((x) => correo.habilitado || x.propuesta!.prueba);
   if (elegidos.length > 0 && aEscribir.length === 0) throw new Aviso("Los envíos a docentes no están habilitados.");
   if (aEscribir.length === 0) throw new Aviso(motivo === "cambio" ? "No hay cambios para avisar." : "No le falta responder a nadie.");
-  if (c.plazo ? c.plazo < hoy() : aEscribir.some((x) => !x.propuesta!.prueba)) {
+  // Avisar que cambió un vocal se puede siempre; pedir una respuesta, solo dentro del plazo.
+  const responden = aEscribir.some((x) => x.mesas.some(motivo === "cambio" ? cambioParaResponder : faltaResponder));
+  if (responden && (c.plazo ? c.plazo < hoy() : aEscribir.some((x) => !x.propuesta!.prueba))) {
     throw new Aviso("El plazo ya terminó. Para volver a escribirles, primero corré el plazo.");
   }
 
   const lista = [];
-  for (const { docente, propuesta, mesas } of aEscribir) {
+  for (const { docente, propuesta, mesas, salidas } of aEscribir) {
     // Por si en el medio se corrigió el correo del docente.
     const alDia = docente
       ? await crearPropuesta(turno.id, area.id, docente, { email: docente.email, responderA: propuesta!.responder_a, prueba: false })
       : propuesta!;
-    lista.push({ propuesta: alDia, mesas });
+    lista.push({ propuesta: alDia, mesas, salidas });
   }
   const envio = await mandarVarias(lista, { ...ctx, plazo: c.plazo }, motivo);
   if (envio.salieron > 0 && lista.some((x) => !x.propuesta.prueba)) {
@@ -211,7 +218,7 @@ export async function probar(fd: FormData): Promise<void> {
     if (!correo.prueba) throw new Aviso("Falta el correo de prueba: se carga en Administración → Docentes.");
     const c = await verConvocatoria(turno.id, area.id);
     const elegido = c.citados.find((x) => x.docente.id === entero(fd, "docente_id"));
-    if (!elegido) throw new Aviso("Elegí un docente.");
+    if (!elegido?.mesas.length) throw new Aviso("Elegí un docente.");
     // Cada prueba arranca de cero.
     await sql`
       DELETE FROM propuestas WHERE turno_id = ${turno.id} AND area_id = ${area.id} AND docente_id = ${elegido.docente.id} AND prueba

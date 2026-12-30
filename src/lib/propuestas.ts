@@ -29,9 +29,12 @@ export type Propuesta = {
   recordado_ms: number | null;
   visto_ms: number | null;
   error: string | null;
-  /** El día y la hora que el docente conoce de cada mesa (`versionDe`), por asignación. */
-  avisadas: Record<string, string> | null;
+  /** Lo que el docente sabe de cada mesa, por asignación. */
+  avisadas: Record<string, Sabida> | null;
 };
+
+/** Cómo era una mesa la última vez que se le escribió al docente, o cuando respondió. */
+export type Sabida = { cuando: string; mesa: string | null; docente: string | null; acompanantes: string | null };
 
 export type Respuesta = {
   id: number;
@@ -108,9 +111,19 @@ export type MesaDeDocente = {
   preside: boolean;
   estado: EstadoDeMesa;
   respuesta: Respuesta | null;
-  /** Cambió, o se sumó (`antes` en null), después del último correo: falta avisarle. */
-  novedad: { antes: string | null } | null;
+  /** Lo que pasó después de su último correo y falta informarle. */
+  novedad: {
+    /** Se sumó a la mesa. */
+    nueva: boolean;
+    /** El día y la hora que conoce (`versionDe`), si cambiaron. */
+    cuando: string | null;
+    /** Quiénes la tomaban, si cambiaron. No hace falta que responda de nuevo. */
+    integrantes: string | null;
+  } | null;
 };
+
+/** Una mesa que el docente cree que toma, y ya no: lo sacaron, se suspendió o se eliminó. */
+export type Salida = { asignacion_id: number; mesa: string };
 
 /** Lo que se compromete: el día y el horario. El aula puede cambiar. */
 export const versionDe = (m: { fecha: string; hora_inicio: string; hora_fin: string }) =>
@@ -122,15 +135,57 @@ export function cuandoEra(version: string): string {
   return `el ${fechaLarga(fecha)}, de ${horas.replace("-", " a ")}`;
 }
 
-function novedadDe(p: Propuesta | null, mesa: Ocurrencia, ultima: Respuesta | undefined): MesaDeDocente["novedad"] {
+type Nombres = Map<string, NombreEnMesas>;
+
+/** Si son las mismas personas, aunque estén escritas distinto o en otro orden. */
+function mismas(a: string | null, b: string | null, nombres: Nombres): boolean {
+  const quienes = (campo: string | null) =>
+    new Set(personasDe(campo).map((p) => nombres.get(claveDeNombre(p))?.docente?.id ?? claveDeNombre(p)));
+  const [x, y] = [quienes(a), quienes(b)];
+  return x.size === y.size && [...x].every((q) => y.has(q));
+}
+
+function novedadDe(p: Propuesta | null, mesa: Ocurrencia, ultima: Respuesta | undefined, nombres: Nombres): MesaDeDocente["novedad"] {
   if (!p?.enviado_ms) return null;
-  const antes = p.avisadas?.[mesa.asignacion_id] ?? (ultima ? versionDe(ultima) : null);
-  if (antes === null) return p.avisadas ? { antes } : null;
-  return antes === versionDe(mesa) ? null : { antes };
+  // Sin el dato (una copia de seguridad vieja), se compara solo con lo que respondió.
+  const sabia = p.avisadas?.[mesa.asignacion_id];
+  if (!sabia && p.avisadas) return { nueva: true, cuando: null, integrantes: null };
+  const antes = sabia?.cuando ?? (ultima ? versionDe(ultima) : null);
+  const cuando = antes !== null && antes !== versionDe(mesa) ? antes : null;
+  const integrantes =
+    sabia && !(mismas(sabia.docente, mesa.docente, nombres) && mismas(sabia.acompanantes, mesa.acompanantes, nombres))
+      ? [...personasDe(sabia.docente).map((x) => `${x} (preside)`), ...personasDe(sabia.acompanantes)].join("; ") || "nadie"
+      : null;
+  return cuando || integrantes ? { nueva: false, cuando, integrantes } : null;
+}
+
+/** Las mesas que le comunicaron y ya no toma. Las que ya pasaron no importan. */
+function salidasDe(docenteId: number | null, p: Propuesta | null, mesas: Ocurrencia[], nombres: Nombres): Salida[] {
+  if (docenteId === null || !p?.enviado_ms || !p.avisadas) return [];
+  // Si hay un nombre sin aclarar que puede ser el suyo, no se sabe si salió.
+  const quizasSea = (campo: string | null) =>
+    personasDe(campo).some((x) => {
+      const n = nombres.get(claveDeNombre(x));
+      return n?.docente?.id === docenteId || n?.candidatos.some((d) => d.id === docenteId);
+    });
+  return Object.entries(p.avisadas)
+    .filter(([id, s]) => {
+      const mesa = mesas.find((m) => m.asignacion_id === Number(id) && m.estado === "activa");
+      return s.cuando.slice(0, 10) >= hoy() && !(mesa && (quizasSea(mesa.docente) || quizasSea(mesa.acompanantes)));
+    })
+    .map(([id, s]) => ({ asignacion_id: Number(id), mesa: s.mesa ?? `La mesa que era ${cuandoEra(s.cuando)}` }));
 }
 
 /** Para sumar a `avisadas` lo que el docente acaba de recibir o de responder. */
-export const loQueSabe = (mesas: Ocurrencia[]) => JSON.stringify(Object.fromEntries(mesas.map((m) => [m.asignacion_id, versionDe(m)])));
+export const loQueSabe = (mesas: Ocurrencia[]) =>
+  JSON.stringify(
+    Object.fromEntries(
+      mesas.map((m): [number, Sabida] => [
+        m.asignacion_id,
+        { cuando: versionDe(m), mesa: descripcionDeMesa(m), docente: m.docente, acompanantes: m.acompanantes },
+      ])
+    )
+  );
 
 function estadoDe(mesa: Ocurrencia, ultima: Respuesta | undefined): EstadoDeMesa {
   if (!ultima) return "pendiente";
@@ -143,7 +198,7 @@ function estadoDe(mesa: Ocurrencia, ultima: Respuesta | undefined): EstadoDeMesa
 export function mesasDelDocente(
   docenteId: number | null,
   mesas: Ocurrencia[],
-  nombres: Map<string, NombreEnMesas>,
+  nombres: Nombres,
   respuestas: Respuesta[],
   propuesta: Propuesta | null
 ): MesaDeDocente[] {
@@ -159,12 +214,16 @@ export function mesasDelDocente(
         preside: esEl(mesa.docente),
         estado: estadoDe(mesa, respuesta),
         respuesta: respuesta ?? null,
-        novedad: novedadDe(propuesta, mesa, respuesta),
+        novedad: novedadDe(propuesta, mesa, respuesta, nombres),
       };
     });
 }
 
 export const faltaResponder = (m: MesaDeDocente) => m.estado === "pendiente" || m.estado === "distinta";
+
+/** Hay algo para informarle que, además, tiene que aceptar: otro día u horario, o una mesa nueva. */
+export const cambioParaResponder = (m: MesaDeDocente) =>
+  faltaResponder(m) && m.novedad !== null && (m.novedad.nueva || m.novedad.cuando !== null);
 
 /** «Bebidas (com. A), lunes 15 de febrero, 14:00 a 15:00», para la constancia. */
 export const descripcionDeMesa = (m: Ocurrencia) =>
@@ -217,16 +276,30 @@ const celda = "padding:12px 0;border-top:1px solid #e4e4e7;vertical-align:top";
 function filaDeMesa({ mesa, preside, estado, respuesta, novedad }: MesaDeDocente): { html: string; texto: string } {
   const otros = personasDe(mesa.docente, mesa.acompanantes).join("; ");
   const cuando = `${capitalizar(fechaLarga(mesa.fecha))}, de ${mesa.hora_inicio} a ${mesa.hora_fin}`;
-  const era = novedad?.antes ?? (estado === "distinta" && respuesta ? versionDe(respuesta) : null);
-  const antes = era ? `Cambió: antes era ${cuandoEra(era)}.` : novedad ? "Es una mesa nueva." : null;
+  const era = novedad?.cuando ?? (estado === "distinta" && respuesta ? versionDe(respuesta) : null);
+  const antes =
+    [
+      novedad?.nueva && "Es una mesa nueva.",
+      era && `Cambió: antes era ${cuandoEra(era)}.`,
+      novedad?.integrantes && `Cambiaron los integrantes. Antes: ${novedad.integrantes}.`,
+      novedad && estado === "aceptada" && "Ya la aceptaste: no tenés que responder de nuevo.",
+      novedad && estado === "cambio" && "Tu pedido de cambio sigue en pie.",
+    ]
+      .filter(Boolean)
+      .join(" ") || null;
   return {
     html: `<tr><td style="${celda}"><strong>${escaparHtml(cuando)}</strong><br>${escaparHtml(nombreDeMesa(mesa))}<br><span style="color:#52525b;font-size:13px">${escaparHtml(mesa.aula)} · ${preside ? "Presidís la mesa" : "Integrás la mesa"} · ${escaparHtml(otros)}</span>${antes ? `<br><span style="color:#b45309;font-size:13px">${escaparHtml(antes)}</span>` : ""}</td></tr>`,
-    texto: `- ${cuando}: ${nombreDeMesa(mesa)}. ${mesa.aula}. ${preside ? "Presidís la mesa" : "Integrás la mesa"}.${antes ? ` ${antes}` : ""}`,
+    texto: `- ${cuando}: ${nombreDeMesa(mesa)}. ${mesa.aula}. ${preside ? "Presidís la mesa" : "Integrás la mesa"}. Integrantes: ${otros}.${antes ? ` ${antes}` : ""}`,
   };
 }
 
-const tablaDeMesas = (mesas: MesaDeDocente[]) =>
-  `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-top:16px;font-size:15px;line-height:1.45">${mesas.map((m) => filaDeMesa(m).html).join("")}</table>`;
+const filaDeSalida = ({ mesa }: Salida) => ({
+  html: `<tr><td style="${celda}"><strong style="color:#b45309">Ya no tenés que presentarte en esta mesa</strong><br><span style="color:#52525b">${escaparHtml(mesa)}</span></td></tr>`,
+  texto: `- Ya no tenés que presentarte en esta mesa: ${mesa}.`,
+});
+
+const tablaDeMesas = (filas: { html: string }[]) =>
+  `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-top:16px;font-size:15px;line-height:1.45">${filas.map((f) => f.html).join("")}</table>`;
 
 const parrafo = (t: string) => `<p style="margin:0 0 12px">${escaparHtml(t)}</p>`;
 
@@ -242,11 +315,16 @@ export async function mandarPropuesta(
   p: Propuesta,
   mesas: MesaDeDocente[],
   ctx: Contexto,
-  motivo: MotivoDeCorreo
+  motivo: MotivoDeCorreo,
+  salidas: Salida[] = []
 ): Promise<boolean> {
   const url = `${await origen()}/propuesta/${await tokenDe(p)}`;
   const limite = ctx.plazo ? ` antes de que termine el ${fechaLarga(ctx.plazo)}` : "";
-  const nuevas = mesas.every((m) => m.novedad?.antes === null);
+  const cuantas = mesas.length + salidas.length;
+  const nuevas = salidas.length === 0 && mesas.every((m) => m.novedad?.nueva);
+  // Con el plazo vencido solo salen avisos que no piden una respuesta.
+  const responde = mesas.some(faltaResponder) && !(ctx.plazo && ctx.plazo < hoy());
+  const filas = [...mesas.map(filaDeMesa), ...salidas.map(filaDeSalida)];
   const intro = {
     propuesta: [
       `La coordinación de ${ctx.carrera} propone estas fechas para tus mesas de examen de ${ctx.turno.toLowerCase()}.`,
@@ -264,12 +342,12 @@ export async function mandarPropuesta(
     cambio: [
       nuevas
         ? `La coordinación de ${ctx.carrera} te propone ${mesas.length === 1 ? "una mesa de examen más" : `${mesas.length} mesas de examen más`}, de ${ctx.turno.toLowerCase()}.`
-        : `La coordinación de ${ctx.carrera} cambió ${mesas.length === 1 ? "una de tus mesas" : `${mesas.length} de tus mesas`} de examen de ${ctx.turno.toLowerCase()}. Así ${mesas.length === 1 ? "queda" : "quedan"} ahora.`,
-      `Respondé${limite}, por favor: podés aceptar o pedir otro cambio.`,
+        : `La coordinación de ${ctx.carrera} cambió ${cuantas === 1 ? "una de tus mesas" : `${cuantas} de tus mesas`} de examen de ${ctx.turno.toLowerCase()}.`,
+      responde ? `Respondé${limite}, por favor: podés aceptar o pedir otro cambio.` : "No hace falta que respondas.",
     ],
   }[motivo];
   const cuenta = pideGoogle(p)
-    ? "Vas a entrar con tu cuenta de la universidad, así queda registrado que respondiste vos."
+    ? `Vas a entrar con tu cuenta de la universidad${responde ? ", así queda registrado que respondiste vos" : ""}.`
     : "El enlace es personal: no lo reenvíes.";
   const saludo = `Hola, ${p.nombre}:`;
   const pie = `Este correo salió a pedido de la coordinación de ${ctx.carrera}. Si lo respondés, le llega a ella.${p.prueba ? " ES UNA PRUEBA: no se le escribió a ningún docente." : ""}`;
@@ -277,7 +355,9 @@ export async function mandarPropuesta(
     propuesta: "Tus mesas de examen",
     recordatorio: "Falta tu respuesta",
     resolucion: "Respuesta a tu pedido de cambio",
-    cambio: nuevas ? "Se sumó una mesa de examen" : mesas.length === 1 ? "Cambió una de tus mesas" : "Cambiaron tus mesas",
+    cambio: nuevas
+      ? cuantas === 1 ? "Se sumó una mesa de examen" : "Se sumaron mesas de examen"
+      : cuantas === 1 ? "Cambió una de tus mesas" : "Cambiaron tus mesas",
   }[motivo];
 
   let error: string | null = null;
@@ -290,12 +370,12 @@ export async function mandarPropuesta(
         titulo,
         `${ctx.carrera} · ${ctx.turno}`,
         [saludo, ...intro].map(parrafo).join("") +
-          tablaDeMesas(mesas) +
-          botonDeCorreo("Ver y responder", url) +
+          tablaDeMesas(filas) +
+          botonDeCorreo(responde ? "Ver y responder" : "Ver mis mesas", url) +
           `<p style="margin:0;font-size:13px;color:#52525b">${escaparHtml(cuenta)}</p>`,
         pie
       ),
-      texto: [saludo, "", ...intro, "", ...mesas.map((m) => filaDeMesa(m).texto), "", `Para responder: ${url}`, cuenta, "", pie].join("\n"),
+      texto: [saludo, "", ...intro, "", ...filas.map((f) => f.texto), "", `${responde ? "Para responder" : "Para ver tus mesas"}: ${url}`, cuenta, "", pie].join("\n"),
     });
   } catch (e) {
     if (!(e instanceof ErrorGoogle)) console.error("Propuesta a docentes", e);
@@ -307,7 +387,8 @@ export async function mandarPropuesta(
       UPDATE propuestas
          SET error = NULL, enviado_at = COALESCE(enviado_at, NOW()),
              recordado_at = CASE WHEN enviado_at IS NULL THEN NULL ELSE NOW() END,
-             avisadas = COALESCE(avisadas, '{}'::jsonb) || ${loQueSabe(mesas.map((m) => m.mesa))}::jsonb
+             avisadas = (COALESCE(avisadas, '{}'::jsonb) || ${loQueSabe(mesas.map((m) => m.mesa))}::jsonb)
+                        - ${salidas.map((s) => String(s.asignacion_id))}::text[]
        WHERE id = ${p.id}
     `;
   }
@@ -316,7 +397,7 @@ export async function mandarPropuesta(
 
 /** De a pocos a la vez: Gmail frena los envíos muy seguidos. */
 export async function mandarVarias(
-  lista: { propuesta: Propuesta; mesas: MesaDeDocente[] }[],
+  lista: { propuesta: Propuesta; mesas: MesaDeDocente[]; salidas?: Salida[] }[],
   ctx: Contexto,
   motivo: MotivoDeCorreo
 ): Promise<{ salieron: number; fallaron: number }> {
@@ -324,7 +405,7 @@ export async function mandarVarias(
   const cola = [...lista];
   await Promise.all(
     Array.from({ length: 4 }, async () => {
-      for (let x = cola.shift(); x; x = cola.shift()) if (await mandarPropuesta(x.propuesta, x.mesas, ctx, motivo)) salieron += 1;
+      for (let x = cola.shift(); x; x = cola.shift()) if (await mandarPropuesta(x.propuesta, x.mesas, ctx, motivo, x.salidas)) salieron += 1;
     })
   );
   return { salieron, fallaron: lista.length - salieron };
@@ -391,11 +472,23 @@ export async function verConvocatoria(turnoId: number, areaId: number) {
     propuestasDe(turnoId, areaId),
     plazoDe(turnoId, areaId),
   ]);
-  const [nombres, respuestas] = await Promise.all([nombresEnMesas(areaId, mesas, docentes), respuestasDe(propuestas)]);
-  const mesasDe = (docenteId: number | null, p: Propuesta | null) =>
-    mesasDelDocente(docenteId, mesas, nombres, p ? respuestas.filter((r) => r.propuesta_id === p.id) : [], p);
+  const [nombres, anteriores, respuestas] = await Promise.all([
+    nombresEnMesas(areaId, mesas, docentes),
+    // También los que figuraban en lo que ya se les mandó, para comparar.
+    nombresEnMesas(areaId, propuestas.flatMap((p) => Object.values(p.avisadas ?? {})), docentes),
+    respuestasDe(propuestas),
+  ]);
+  const todos = new Map([...anteriores, ...nombres]);
+  const suyas = (docenteId: number | null, p: Propuesta | null) => ({
+    mesas: mesasDelDocente(docenteId, mesas, todos, p ? respuestas.filter((r) => r.propuesta_id === p.id) : [], p),
+    salidas: salidasDe(docenteId, p, mesas, todos),
+  });
 
-  const citados = new Map([...nombres.values()].flatMap((n) => (n.docente ? [[n.docente.id, n.docente] as const] : [])));
+  const citados = new Map([
+    ...[...nombres.values()].flatMap((n) => (n.docente ? [[n.docente.id, n.docente] as const] : [])),
+    // Quien recibió la propuesta y ya no está en ninguna mesa: falta decírselo.
+    ...docentes.filter((d) => propuestas.some((p) => !p.prueba && p.docente_id === d.id)).map((d) => [d.id, d] as const),
+  ]);
   return {
     mesas,
     docentes,
@@ -403,15 +496,15 @@ export async function verConvocatoria(turnoId: number, areaId: number) {
     respuestas,
     nombres,
     plazo,
-    /** Los docentes reconocidos en las mesas, con su propuesta si ya se creó. */
+    /** Los docentes reconocidos en las mesas, con su propuesta si ya se creó, y los que salieron y no lo saben. */
     citados: [...citados.values()]
       .map((docente) => {
         const propuesta = propuestas.find((p) => !p.prueba && p.docente_id === docente.id) ?? null;
-        return { docente, propuesta, mesas: mesasDe(docente.id, propuesta) };
+        return { docente, propuesta, ...suyas(docente.id, propuesta) };
       })
-      .filter((c) => c.mesas.length > 0)
+      .filter((c) => c.mesas.length + c.salidas.length > 0)
       .sort((a, b) => a.docente.nombre.localeCompare(b.docente.nombre, "es")),
-    pruebas: propuestas.filter((p) => p.prueba).map((p) => ({ propuesta: p, mesas: mesasDe(p.docente_id, p) })),
+    pruebas: propuestas.filter((p) => p.prueba).map((p) => ({ propuesta: p, ...suyas(p.docente_id, p) })),
   };
 }
 
@@ -433,10 +526,12 @@ export async function sinAvisarDe(
   const c = await verConvocatoria(turno.turno_id, mesa.area_id);
   const lista =
     ver === "docentes"
-      ? c.citados.map((x) => ({ nombre: x.docente.nombre, mesas: x.mesas }))
-      : c.pruebas.map((x) => ({ nombre: `${x.propuesta.nombre} (prueba)`, mesas: x.mesas }));
+      ? c.citados.map((x) => ({ ...x, nombre: x.docente.nombre }))
+      : c.pruebas.map((x) => ({ ...x, nombre: `${x.propuesta.nombre} (prueba)` }));
   const nombres = lista
-    .filter((x) => x.mesas.some((m) => m.novedad && m.mesa.asignacion_id === mesa.id))
+    .filter(
+      (x) => x.mesas.some((m) => m.novedad && m.mesa.asignacion_id === mesa.id) || x.salidas.some((s) => s.asignacion_id === mesa.id)
+    )
     .map((x) => x.nombre);
   return nombres.length > 0 ? { turnoId: turno.turno_id, nombres } : null;
 }

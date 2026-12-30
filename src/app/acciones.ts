@@ -5,7 +5,7 @@ import { redirect } from "next/navigation";
 import { sql, transaccion, esSuperposicion, type Consulta } from "@/lib/db";
 import { ensureSchema } from "@/lib/schema";
 import { cerrarSesion, esEmail, exigir, exigirUsuario, iniciarSesion, normalizarEmail } from "@/lib/auth";
-import { puedeArea, type Usuario } from "@/lib/permisos";
+import { puedeArea, puedeCuentas, type Usuario } from "@/lib/permisos";
 import { registrar } from "@/lib/registro";
 import { feriadosEntre, titulo } from "@/lib/datos";
 import {
@@ -878,6 +878,10 @@ export async function eliminarAsignacion(fd: FormData): Promise<void> {
       throw new Aviso("Para eliminar, marcá la casilla de confirmación.");
     }
     const evento = await eventoDe(actual.id);
+    // Los docentes que la tienen en la propuesta que recibieron: van a creer que sigue en pie.
+    const enPropuestas = await sql`
+      SELECT 1 FROM propuestas WHERE enviado_at IS NOT NULL AND avisadas ? ${String(actual.id)} AND (NOT prueba OR ${puedeCuentas(u)}::boolean) LIMIT 1
+    `;
     const filas = await sql`DELETE FROM asignaciones WHERE id = ${actual.id} RETURNING id`;
     if (filas.length === 0) throw new Aviso("Esa asignación ya no existe.");
     await registrar(u, {
@@ -892,7 +896,14 @@ export async function eliminarAsignacion(fd: FormData): Promise<void> {
         ? "Se eliminó la asignación y su evento del calendario. El aula quedó libre."
         : "Se eliminó la asignación con todas sus fechas. Las aulas quedaron libres.",
       destino: rutaSegura(fd.get("al_terminar") || null, "/agenda?vista=lista"),
-      atencion: evento ? await borrarEventoSuelto(evento) : null,
+      atencion:
+        [
+          evento && (await borrarEventoSuelto(evento)),
+          enPropuestas.length > 0 &&
+            "Sus docentes todavía no lo saben: avisales en Exámenes → Propuesta a los docentes, con «Informar cambios realizados».",
+        ]
+          .filter(Boolean)
+          .join(" ") || null,
     };
   });
 }
