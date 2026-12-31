@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { AlertTriangle, Download, Eye, EyeOff, Info, MailCheck, Plus, Send, Trash2, Users } from "lucide-react";
+import { AlertTriangle, Clock, Download, Eye, EyeOff, Info, MailCheck, Plus, Send, Trash2, Users } from "lucide-react";
 import { usuarioActual } from "@/lib/auth";
 import { areasPermitidas, puedeAulasYFeriados, puedeCuentas } from "@/lib/permisos";
 import { estadoCorreo } from "@/lib/correo";
@@ -274,28 +274,31 @@ export default async function Mesas({ searchParams }: { searchParams: Promise<Pa
       )}
 
       {/* ------------------------------------------------ Para revisar, de lo más serio a lo que solo se informa */}
-      {aLaVez.length + cerca.length > 0 && (
+      {aLaVez.length > 0 && (
         <section className="rounded-xl border-2 border-red-400 bg-red-50 px-5 py-4 text-sm text-red-950 dark:border-red-700 dark:bg-red-950/40 dark:text-red-100">
           <h2 className="flex items-center gap-2 text-base font-semibold">
             <AlertTriangle className="h-5 w-5 shrink-0" />
-            Docentes citados en dos mesas a la vez ({aLaVez.length + cerca.length})
+            Docentes citados en dos mesas a la misma hora ({aLaVez.length})
           </h2>
           <p className="mt-1 text-red-900 dark:text-red-200">
-            Figuran el mismo día en dos aulas distintas y los horarios se pisan. Conviene resolverlo antes de publicar.
+            Figuran el mismo día y a la misma hora en dos aulas distintas. Conviene resolverlo antes de publicar.
           </p>
-          {aLaVez.length > 0 && (
-            <>
-              {cerca.length > 0 && <h3 className="mt-3 font-semibold">A la misma hora ({aLaVez.length})</h3>}
-              <Observaciones lista={aLaVez} />
-            </>
-          )}
-          {cerca.length > 0 && (
-            <>
-              <h3 className="mt-3 font-semibold">Una empieza antes de que termine la otra ({cerca.length})</h3>
-              <Observaciones lista={cerca} />
-            </>
-          )}
+          <Observaciones lista={aLaVez} />
         </section>
+      )}
+      {cerca.length > 0 && (
+        <details className="rounded-xl border border-amber-300 bg-amber-50 text-sm text-amber-950 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-100">
+          <summary className="flex cursor-pointer items-start gap-2 px-5 py-3">
+            <Clock className="mt-0.5 h-4 w-4 shrink-0" />
+            <span>
+              <strong className="font-semibold">Docentes con mesas que se pisan en parte ({cerca.length})</strong> · una empieza antes de
+              que termine la otra
+            </span>
+          </summary>
+          <div className="border-t border-amber-300 px-5 pb-4 pt-1 dark:border-amber-800">
+            <Observaciones lista={cerca} />
+          </div>
+        </details>
       )}
       {datos.length > 0 && (
         <section className="rounded-xl border border-amber-300 bg-amber-50 px-5 py-4 text-sm text-amber-950 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-100">
@@ -308,10 +311,12 @@ export default async function Mesas({ searchParams }: { searchParams: Promise<Pa
       )}
       {aulas.length > 0 && (
         <details className={`${tarjeta} text-sm`}>
-          <summary className="flex cursor-pointer flex-wrap items-center gap-x-2 gap-y-0.5 px-5 py-3">
-            <Users className="h-4 w-4 shrink-0 text-zinc-500 dark:text-zinc-400" />
-            <span className="font-medium">Mesas que comparten el aula ({aulas.length})</span>
-            <span className="text-zinc-500 dark:text-zinc-400">· es habitual, queda como información</span>
+          <summary className="flex cursor-pointer items-start gap-2 px-5 py-3">
+            <Users className="mt-0.5 h-4 w-4 shrink-0 text-zinc-500 dark:text-zinc-400" />
+            <span>
+              <strong className="font-medium">Mesas que comparten el aula ({aulas.length})</strong>{" "}
+              <span className="text-zinc-500 dark:text-zinc-400">· es habitual, queda como información</span>
+            </span>
           </summary>
           <div className="border-t border-zinc-200 px-5 pb-4 pt-1 dark:border-zinc-800">
             <Observaciones lista={aulas} />
