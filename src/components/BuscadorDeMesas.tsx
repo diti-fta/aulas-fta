@@ -26,7 +26,8 @@ export function BuscadorDeMesas({
   children,
 }: {
   turnoId: number;
-  carrera: string;
+  /** NULL: `mesas` trae las de todas las carreras de la cuenta. */
+  carrera: string | null;
   llamados: { numero: number; titulo: string }[];
   mesas: MesaBuscable[];
   /** Las demás carreras que maneja esta cuenta, para avisar si hay algo ahí. */
@@ -118,10 +119,10 @@ export function BuscadorDeMesas({
             <p aria-live="polite">
               {resultados.length > 0 ? (
                 <>
-                  <strong>{cuantas(resultados.length)}</strong> de {carrera}
+                  <strong>{cuantas(resultados.length)}</strong> {carrera ? `de ${carrera}` : "en todas las carreras"}
                 </>
               ) : (
-                <>Ninguna mesa de {carrera} coincide. Probá con menos palabras, o con la fecha así: 17/02.</>
+                <>Ninguna mesa{carrera && ` de ${carrera}`} coincide. Probá con menos palabras, o con la fecha así: 17/02.</>
               )}
             </p>
             <button type="button" onClick={limpiar} className={botonSecundario}>
@@ -142,6 +143,13 @@ export function BuscadorDeMesas({
                   </Link>
                 </span>
               ))}
+              {" · "}
+              <Link
+                href={`/mesas?turno=${turnoId}&carrera=todas&buscar=${encodeURIComponent(texto)}`}
+                className="font-medium text-emerald-700 hover:underline dark:text-emerald-400"
+              >
+                Ver todas juntas
+              </Link>
             </p>
           )}
           {llamados.map((l) => {

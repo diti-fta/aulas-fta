@@ -22,7 +22,9 @@ de 2025), cuyo export crudo quedó en `../anything/` como respaldo.
 - **Exámenes** (con contraseña, `/mesas`): las mesas de examen de cada carrera.
   Se cargan una por una o desde un Excel, se revisan y la coordinación las
   publica. El buscador filtra mientras se escribe, por fecha, hora, aula,
-  docente, materia, comisión o año (`src/lib/buscar-mesas.ts`).
+  docente, materia, comisión o año (`src/lib/buscar-mesas.ts`). Con «Todas las
+  carreras» se miran juntas las que maneja la cuenta; publicar, cargar o borrar
+  se hace en cada una.
 - **Propuesta a los docentes** (`/mesas/propuesta`): cada docente recibe por
   correo sus mesas y las acepta o pide un cambio, sin tener cuenta en la app.
 - **Exámenes finales** (pública, `/examenes`): lo que publicó cada carrera, por

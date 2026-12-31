@@ -17,6 +17,8 @@ export type MesaBuscable = {
   /** «2° año · com. 1». */
   detalle: string;
   integrantes: string;
+  /** Solo si la lista junta varias carreras: en la de una, se sobreentiende. */
+  carrera: string | null;
   suspendida: boolean;
   /** El número de llamado. */
   llamado: number | null;
@@ -36,7 +38,7 @@ const MESES = [
 
 /** No dicen nada por sí solas: «mesas del profesor Pérez en el aula 102». */
 const SIN_PESO = new Set(
-  "a al con de del e el en la las lo los y aula aulas dia fecha hora mesa mesas examen examenes docente docentes prof profe profesor profesora".split(" ")
+  "a al con de del e el en la las lo los y aula aulas carrera dia fecha hora mesa mesas examen examenes docente docentes prof profe profesor profesora".split(" ")
 );
 
 const palabrasDe = (texto: string) => normalizar(texto).split(/[^a-z0-9]+/).filter(Boolean);
@@ -50,7 +52,7 @@ export function prepararMesas(mesas: MesaBuscable[]): Preparada[] {
     return {
       mesa,
       palabras: [
-        ...palabrasDe([fechaLarga(mesa.fecha), mesa.nombre, mesa.detalle, mesa.aula, mesa.integrantes, mesa.otros].join(" ")),
+        ...palabrasDe([fechaLarga(mesa.fecha), mesa.nombre, mesa.detalle, mesa.aula, mesa.integrantes, mesa.carrera ?? "", mesa.otros].join(" ")),
         dia,
         hora,
         String(Number(hora)),

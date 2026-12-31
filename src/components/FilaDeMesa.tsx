@@ -16,6 +16,7 @@ export function FilaDeMesa({ mesa: m }: { mesa: MesaBuscable }) {
         <span>
           <span className="font-medium">{m.nombre}</span>
           <span className="text-zinc-500 dark:text-zinc-400">{m.detalle && ` · ${m.detalle}`}</span>
+          {m.carrera && <span className="block text-xs text-zinc-500 dark:text-zinc-400">{m.carrera}</span>}
         </span>
         <span className="text-zinc-600 dark:text-zinc-300">{m.aula}</span>
         <span className="text-zinc-500 dark:text-zinc-400">{m.integrantes}</span>
