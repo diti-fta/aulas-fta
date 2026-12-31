@@ -5,6 +5,7 @@ import Link from "next/link";
 import { ChevronRight, Search } from "lucide-react";
 import type { CuentaDeDocente } from "@/lib/vocalias";
 import { normalizar } from "@/lib/clases";
+import { Reparto } from "@/components/Reparto";
 import { campo, tarjeta } from "@/components/ui";
 
 const COLUMNAS = "sm:grid-cols-[minmax(0,1fr)_4rem_4.5rem_5.5rem_5.5rem]";
@@ -16,7 +17,13 @@ const GRUPOS = [
 ] as const;
 
 /** Las cuentas de cada docente. Al tocar uno se ven sus mesas; al tocar un grupo, solo los suyos. */
-export function TablaDeVocalias({ docentes, margen }: { docentes: CuentaDeDocente[]; margen: number }) {
+export function TablaDeVocalias({ docentes, margen, seCambian }: {
+  docentes: CuentaDeDocente[];
+  margen: number;
+  /** Las mesas que la cuenta puede cambiar. */
+  seCambian: number[];
+}) {
+  const editables = useMemo(() => new Set(seCambian), [seCambian]);
   const [texto, setTexto] = useState("");
   const [grupo, setGrupo] = useState<CuentaDeDocente["reparto"]>(null);
   const visibles = useMemo(() => {
@@ -73,7 +80,7 @@ export function TablaDeVocalias({ docentes, margen }: { docentes: CuentaDeDocent
         {visibles.length === 0 && <p className="px-5 py-4 text-sm text-zinc-500 dark:text-zinc-400">Ningún docente coincide.</p>}
         <ul className="divide-y divide-zinc-100 dark:divide-zinc-800">
           {visibles.map((d) => (
-            <Docente key={d.clave} docente={d} />
+            <Docente key={d.clave} docente={d} editables={editables} />
           ))}
         </ul>
       </div>
@@ -87,7 +94,7 @@ export function TablaDeVocalias({ docentes, margen }: { docentes: CuentaDeDocent
   );
 }
 
-function Docente({ docente: d }: { docente: CuentaDeDocente }) {
+function Docente({ docente: d, editables }: { docente: CuentaDeDocente; editables: Set<number> }) {
   // Las mesas se dibujan al abrir: son más de mil renglones entre todos.
   const [abierto, setAbierto] = useState(false);
   return (
@@ -108,17 +115,17 @@ function Docente({ docente: d }: { docente: CuentaDeDocente }) {
             <span className="hidden text-right tabular-nums sm:block">{d.vocal}</span>
             <span className="hidden text-right tabular-nums sm:block">{d.reparto ? d.tocarian : "—"}</span>
             <span className="text-right">
-              <Diferencia docente={d} />
+              <Reparto de={d} />
             </span>
           </span>
         </summary>
         {abierto && (
           <ul className="border-t border-zinc-100 bg-zinc-50 py-1.5 dark:border-zinc-800 dark:bg-zinc-950/40">
             {d.mesas.map((m) => (
-              <li key={`${m.asignacion_id}-${m.fecha}`}>
+              <li key={`${m.asignacion_id}-${m.fecha}`} className="sm:flex sm:items-start">
                 <Link
                   href={`/asignaciones/${m.asignacion_id}`}
-                  className="grid gap-x-3 py-1.5 pl-11 pr-5 transition hover:bg-zinc-100 sm:grid-cols-[4.5rem_8rem_minmax(0,1fr)_8rem] dark:hover:bg-zinc-800/50"
+                  className="grid min-w-0 flex-1 gap-x-3 py-1.5 pl-11 pr-5 transition hover:bg-zinc-100 sm:grid-cols-[4.5rem_8rem_minmax(0,1fr)_8rem] dark:hover:bg-zinc-800/50"
                 >
                   <span className={m.junta ? "text-zinc-400 dark:text-zinc-500" : m.preside ? "font-medium" : "text-zinc-600 dark:text-zinc-300"}>
                     {m.junta ? "junto con" : m.preside ? "Preside" : "Vocal"}
@@ -129,6 +136,19 @@ function Docente({ docente: d }: { docente: CuentaDeDocente }) {
                   </span>
                   <span className="text-zinc-500 dark:text-zinc-400">{m.aula}</span>
                 </Link>
+                {/* A quien tiene de más, buscarle quién lo reemplace. */}
+                {d.reparto === "mas" && (
+                  <span className="block pb-1.5 pl-11 sm:w-32 sm:shrink-0 sm:pb-0 sm:pl-0 sm:pt-1.5">
+                    {!m.preside && !m.junta && editables.has(m.asignacion_id) && (
+                      <Link
+                        href={`/mesas/opciones?mesa=${m.asignacion_id}&sale=${encodeURIComponent(d.clave)}`}
+                        className="font-medium text-emerald-700 hover:underline dark:text-emerald-400"
+                      >
+                        Buscar reemplazo
+                      </Link>
+                    )}
+                  </span>
+                )}
               </li>
             ))}
           </ul>
@@ -136,22 +156,4 @@ function Docente({ docente: d }: { docente: CuentaDeDocente }) {
       </details>
     </li>
   );
-}
-
-const chip = "inline-block whitespace-nowrap rounded-full px-2.5 py-0.5 text-xs font-medium";
-
-function Diferencia({ docente: d }: { docente: CuentaDeDocente }) {
-  if (d.aparte) {
-    return (
-      <span className={`${chip} bg-zinc-100 text-zinc-600 dark:bg-zinc-800 dark:text-zinc-300`}>
-        {d.aparte === "dudoso" ? "sin aclarar" : "de afuera"}
-      </span>
-    );
-  }
-  const n = d.vocal - d.tocarian;
-  if (d.reparto === "menos") {
-    return <span className={`${chip} bg-amber-100 text-amber-950 dark:bg-amber-950 dark:text-amber-200`}>{-n} menos</span>;
-  }
-  if (d.reparto === "mas") return <span className={`${chip} bg-sky-100 text-sky-950 dark:bg-sky-950 dark:text-sky-200`}>{n} más</span>;
-  return <span className={`${chip} bg-emerald-100 text-emerald-900 dark:bg-emerald-950 dark:text-emerald-200`}>parejo</span>;
 }

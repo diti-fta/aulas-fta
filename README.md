@@ -28,6 +28,11 @@ de 2025), cuyo export crudo quedó en `../anything/` como respaldo.
 - **Vocalías** (con contraseña, `/mesas/vocalias`): cuántas mesas preside y en
   cuántas es vocal cada docente, para repartirlas de manera pareja. Es solo para
   mirar.
+- **Opciones para una mesa** (con contraseña, `/mesas/opciones`): si alguien está
+  citado en dos aulas, falta un vocal o a un docente le tocan de más, a quién
+  poner de vocal y a qué hora mover la mesa (`src/lib/opciones.ts`). Mira las
+  mesas de todas las carreras y las clases. De vocal solo sugiere a docentes de
+  la misma carrera. La coordinación elige y confirma: nada cambia solo.
 - **Propuesta a los docentes** (`/mesas/propuesta`): cada docente recibe por
   correo sus mesas y las acepta o pide un cambio, sin tener cuenta en la app.
 - **Exámenes finales** (pública, `/examenes`): lo que publicó cada carrera, por

@@ -10,9 +10,9 @@ import { ArrowLeft } from "lucide-react";
  * misma vista, con la fecha y los filtros que tenía, y a la misma altura.
  *
  * `RecordarLugar` (en el layout) anota dónde estaba la persona cada vez que
- * abre un detalle. Vive en sessionStorage: es de cada pestaña y se olvida al
+ * abre un detalle o las opciones de una mesa. Vive en sessionStorage: es de cada pestaña y se olvida al
  * cerrarla. Sin JavaScript o con el almacenamiento bloqueado, el enlace lleva
- * a la agenda, como antes.
+ * a la agenda o a donde diga `porDefecto`.
  */
 const CLAVE = "aulas:volver";
 const CLAVE_RESTAURAR = "aulas:volver-ya";
@@ -48,7 +48,7 @@ export function RecordarLugar() {
 
   useEffect(() => {
     const anotar = (e: MouseEvent) => {
-      const enlace = e.target instanceof Element ? e.target.closest<HTMLAnchorElement>("a[href^='/asignaciones/']") : null;
+      const enlace = e.target instanceof Element ? e.target.closest<HTMLAnchorElement>("a[href^='/asignaciones/'], a[href^='/mesas/opciones']") : null;
       if (!enlace) return;
       const donde = new URL(location.href);
       // El aviso de «se guardó» no tiene que volver a aparecer.
@@ -88,12 +88,12 @@ export function RecordarLugar() {
   return null;
 }
 
-export function Volver() {
+export function Volver({ porDefecto = "/agenda" }: { porDefecto?: string }) {
   const router = useRouter();
   const [lugar, setLugar] = useState<Lugar | null>(null);
   useEffect(() => setLugar(leer()), []);
 
-  const ruta = lugar?.ruta ?? "/agenda";
+  const ruta = lugar?.ruta ?? porDefecto;
   return (
     <Link
       href={ruta}

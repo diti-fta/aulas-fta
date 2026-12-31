@@ -51,6 +51,9 @@ export default async function Vocalias({ searchParams }: { searchParams: Promise
   const incompletas = cuentas.incompletas.filter((m) => !carrera || m.area_id === carrera.id);
   const dudosos = lista.filter((d) => d.aparte === "dudoso");
   const promedio = cuentas.promedio.toLocaleString("es-AR", { maximumFractionDigits: 1 });
+  const hoyStr = hoy();
+  /** Las que la cuenta puede cambiar: de sus carreras, y que todavía no se tomaron. */
+  const seCambia = (m: { area_id: number; fecha: string }) => puedeArea(usuario, m.area_id) && m.fecha >= hoyStr;
   /** Dónde se aclara quién es: por ahora, solo la administración total. */
   const aclarar = (areaId: number) =>
     puedeArea(usuario, areaId) && (correo.habilitado || puedeCuentas(usuario)) ? `/mesas/propuesta?turno=${turno.id}&carrera=${areaId}` : null;
@@ -112,14 +115,15 @@ export default async function Vocalias({ searchParams }: { searchParams: Promise
                 {incompletas.map((m) => (
                   <li key={`${m.asignacion_id}-${m.fecha}`}>
                     <Link
-                      href={`/asignaciones/${m.asignacion_id}`}
-                      className="grid gap-x-3 px-5 py-1.5 transition hover:bg-zinc-50 sm:grid-cols-[8rem_minmax(0,1fr)_7rem] dark:hover:bg-zinc-800/50"
+                      href={seCambia(m) ? `/mesas/opciones?mesa=${m.asignacion_id}` : `/asignaciones/${m.asignacion_id}`}
+                      className="grid gap-x-3 px-5 py-1.5 transition hover:bg-zinc-50 sm:grid-cols-[8rem_minmax(0,1fr)_7rem_6rem] dark:hover:bg-zinc-800/50"
                     >
                       <span className="tabular-nums">{m.cuando}</span>
                       <span>
                         {m.nombre} <span className="text-zinc-500 dark:text-zinc-400">· {m.carrera}</span>
                       </span>
                       <span className="text-zinc-500 dark:text-zinc-400">{m.tiene === 0 ? "sin vocales" : `tiene ${m.tiene} de ${m.lleva}`}</span>
+                      {seCambia(m) && <span className="font-medium text-emerald-700 dark:text-emerald-400">Ver opciones</span>}
                     </Link>
                   </li>
                 ))}
@@ -148,7 +152,7 @@ export default async function Vocalias({ searchParams }: { searchParams: Promise
             </div>
           )}
 
-          <TablaDeVocalias key={carrera?.id ?? "todas"} docentes={lista} margen={turno.llamados.length} />
+          <TablaDeVocalias key={carrera?.id ?? "todas"} docentes={lista} margen={turno.llamados.length} seCambian={mesas.filter(seCambia).map((m) => m.asignacion_id)} />
         </>
       )}
     </div>

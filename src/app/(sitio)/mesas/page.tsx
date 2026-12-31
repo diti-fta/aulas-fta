@@ -483,7 +483,8 @@ function paraBuscar(m: Ocurrencia, turno: Turno, conCarrera: boolean): MesaBusca
   };
 }
 
-type Observacion = AvisoDeMesa & { asignacion_id: number; mesa: string };
+/** `conOpciones`: es un problema que se puede resolver cambiando la hora, el aula o un vocal. */
+type Observacion = AvisoDeMesa & { asignacion_id: number; mesa: string; conOpciones: boolean };
 
 function Observaciones({ lista }: { lista: Observacion[] }) {
   return (
@@ -493,7 +494,14 @@ function Observaciones({ lista }: { lista: Observacion[] }) {
           <Link href={`/asignaciones/${o.asignacion_id}`} className="font-medium underline underline-offset-2">
             {o.mesa}
           </Link>
-          <span className="block">{o.texto}</span>
+          <span className="block">
+            {o.texto}{" "}
+            {o.conOpciones && (
+              <Link href={`/mesas/opciones?mesa=${o.asignacion_id}`} className="whitespace-nowrap font-semibold underline underline-offset-2">
+                Ver opciones
+              </Link>
+            )}
+          </span>
         </li>
       ))}
     </ul>
@@ -504,6 +512,7 @@ function Observaciones({ lista }: { lista: Observacion[] }) {
 function paraRevisar(mesas: Ocurrencia[], todas: Ocurrencia[], turno: Turno, conCarrera: boolean) {
   const activas = todas.filter((m) => m.estado === "activa").map(paraCruzar);
   const salida: Observacion[] = [];
+  const hoyStr = hoy();
   const llamados = new Map(turno.llamados.map((l) => [l.id, l]));
   // De dos mesas de la lista alcanza con avisar una vez.
   const enLista = new Set(mesas.map((m) => m.id));
@@ -513,6 +522,7 @@ function paraRevisar(mesas: Ocurrencia[], todas: Ocurrencia[], turno: Turno, con
     const agregar = (aviso: AvisoDeMesa) =>
       salida.push({
         ...aviso,
+        conOpciones: aviso.tipo !== "dato" && m.fecha >= hoyStr,
         asignacion_id: m.asignacion_id,
         mesa: `${nombreDeMesa(m)}${conCarrera ? `, de ${nombreCorto(m.area)}` : ""}, ${fechaConDia(m.fecha)} ${m.hora_inicio}`,
       });

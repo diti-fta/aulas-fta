@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { AlertTriangle, Ban, CalendarCheck2, CalendarClock, EyeOff, Lock, MoveRight, Pencil, RotateCcw, Send, Trash2 } from "lucide-react";
+import { AlertTriangle, Ban, CalendarCheck2, CalendarClock, EyeOff, Lock, MoveRight, Pencil, RotateCcw, Send, Trash2, Wand2 } from "lucide-react";
 import { usuarioActual } from "@/lib/auth";
 import { areasPermitidas, puedeArea, puedeCuentas } from "@/lib/permisos";
 import { historialDe, momentoLegible } from "@/lib/registro";
@@ -222,6 +222,12 @@ export default async function DetalleAsignacion({
 
         {admin && (
           <div className="mt-5 space-y-3 border-t border-zinc-200 pt-4 dark:border-zinc-800">
+            {a.examen && a.llamado_id !== null && a.tipo === "especifica" && pendientes.some((f) => f.estado === "activa") && (
+              <Link href={`/mesas/opciones?mesa=${a.id}`} className={botonSecundario}>
+                <Wand2 className="h-4 w-4" />
+                Buscar otro vocal u horario
+              </Link>
+            )}
             <details className="group">
               <summary className={`${botonSecundario} cursor-pointer`}>
                 <Pencil className="h-4 w-4" />

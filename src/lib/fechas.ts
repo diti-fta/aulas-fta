@@ -112,10 +112,14 @@ export function minutos(hora: string): number {
   return h * 60 + m;
 }
 
+/** 510 → «08:30». */
+export function aHora(min: number): string {
+  return `${String(Math.floor(min / 60)).padStart(2, "0")}:${String(min % 60).padStart(2, "0")}`;
+}
+
 /** A qué hora termina un examen que empieza a esa hora, si dura lo habitual en su carrera. */
 export function finDeExamen(inicio: string, duracion = DURACION_EXAMEN_MIN): string {
-  const fin = Math.min(minutos(inicio) + duracion, minutos(HORA_CIERRE));
-  return `${String(Math.floor(fin / 60)).padStart(2, "0")}:${String(fin % 60).padStart(2, "0")}`;
+  return aHora(Math.min(minutos(inicio) + duracion, minutos(HORA_CIERRE)));
 }
 
 /** «jueves 11 de marzo» (con el año si se pide). */

@@ -20,6 +20,7 @@ import { nombreDeMesa, personasDe } from "@/lib/mesas";
 
 export type MesaDeVocalia = {
   asignacion_id: number;
+  area_id: number;
   fecha: string;
   cuando: string;
   nombre: string;
@@ -49,20 +50,23 @@ export type CuentaDeDocente = {
   mesas: MesaDeVocalia[];
 };
 
-export type MesaIncompleta = Omit<MesaDeVocalia, "preside" | "junta"> & { area_id: number; tiene: number; lleva: number };
+export type MesaIncompleta = Omit<MesaDeVocalia, "preside" | "junta"> & { tiene: number; lleva: number };
 
-type Nombres = Map<string, NombreEnMesas>;
+/** Los nombres escritos en las mesas de una carrera y quién es cada uno. */
+export type Nombres = Map<string, NombreEnMesas>;
+
+export type Identidad = Pick<CuentaDeDocente, "clave" | "nombre" | "aparte">;
 
 /** La misma persona en todas sus carreras, aunque en cada una la escriban distinto. */
-function identificar(escrito: string, areaId: number, nombres: Nombres | undefined) {
+export function identificar(escrito: string, areaId: number, nombres: Nombres | undefined): Identidad {
   const clave = claveDeNombre(escrito);
   const n = nombres?.get(clave);
   if (n?.docente) return { clave: `d${n.docente.id}`, nombre: n.docente.nombre, aparte: null };
-  if (n?.externo) return { clave: `x${clave}`, nombre: escrito, aparte: "afuera" as const };
+  if (n?.externo) return { clave: `x${clave}`, nombre: escrito, aparte: "afuera" };
   // Con el apellido solo, en otra carrera puede ser otra persona.
   const dudoso = Boolean(n?.candidatos.length) || !clave.includes(" ");
   return dudoso
-    ? { clave: `${areaId}|${clave}`, nombre: escrito, aparte: "dudoso" as const }
+    ? { clave: `${areaId}|${clave}`, nombre: escrito, aparte: "dudoso" }
     : { clave: `n${clave}`, nombre: escrito, aparte: null };
 }
 
@@ -94,6 +98,7 @@ export function contarVocalias(
 
     const datos = {
       asignacion_id: m.asignacion_id,
+      area_id: m.area_id,
       fecha: m.fecha,
       cuando: `${fechaConDia(m.fecha)} ${m.hora_inicio}`,
       nombre: nombreDeMesa(m),
@@ -102,7 +107,7 @@ export function contarVocalias(
     };
     const deLaMesa = lleva.get(m.area_id) ?? 1;
     if (vocales.size < deLaMesa) {
-      incompletas.push({ ...datos, area_id: m.area_id, tiene: vocales.size, lleva: deLaMesa });
+      incompletas.push({ ...datos, tiene: vocales.size, lleva: deLaMesa });
     }
     for (const [grupo, preside] of [[presiden, true], [vocales, false]] as const) {
       for (const q of grupo.values()) {
