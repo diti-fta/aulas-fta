@@ -8,7 +8,7 @@
  * Al cambiar estas sentencias hay que subir SCHEMA_VERSION: si no, la
  * migración no llega a las bases que ya existen.
  */
-export const SCHEMA_VERSION = 11;
+export const SCHEMA_VERSION = 12;
 
 export const SCHEMA_STATEMENTS = [
   // Necesaria para que la base misma impida dos usos del mismo aula que se
@@ -478,6 +478,34 @@ export const SCHEMA_STATEMENTS = [
        ('Informática Educativa', 'secretaria')
      ) AS v(nombre, tipo)
     WHERE NOT EXISTS (SELECT 1 FROM areas)`,
+
+  // (versión 12) Cuánto dura un examen final de cada carrera si no se dice otra
+  // cosa. En Guía de Turismo es media hora: las mesas ya cargadas que faltan
+  // tomar y duran la hora que se proponía antes se ajustan, una sola vez. Va
+  // después de cargar las carreras para que valga también en una base nueva.
+  `DO $$
+   DECLARE guia INTEGER; cuantos INTEGER;
+   BEGIN
+     IF NOT EXISTS (
+       SELECT 1 FROM information_schema.columns
+        WHERE table_schema = current_schema() AND table_name = 'areas' AND column_name = 'examen_minutos'
+     ) THEN
+       ALTER TABLE areas ADD COLUMN examen_minutos INTEGER NOT NULL DEFAULT 60 CHECK (examen_minutos BETWEEN 30 AND 240);
+       UPDATE areas SET examen_minutos = 30 WHERE nombre = 'TU en Guía de Turismo' RETURNING id INTO guia;
+       UPDATE ocurrencias o SET hora_fin = o.hora_inicio + INTERVAL '30 minutes', updated_at = NOW()
+         FROM asignaciones a
+        WHERE a.id = o.asignacion_id AND a.area_id = guia
+          AND o.examen AND o.fecha >= CURRENT_DATE AND o.hora_fin - o.hora_inicio = INTERVAL '1 hour';
+       GET DIAGNOSTICS cuantos = ROW_COUNT;
+       UPDATE asignaciones SET hora_fin = hora_inicio + INTERVAL '30 minutes', updated_at = NOW()
+        WHERE area_id = guia AND examen AND fecha_inicio >= CURRENT_DATE AND hora_fin - hora_inicio = INTERVAL '1 hour';
+       IF cuantos > 0 THEN
+         INSERT INTO registro (usuario, accion, objeto, area_id, detalle)
+         VALUES ('PUERTA', 'modificar', 'examen', guia,
+                 'Los exámenes de Guía de Turismo pasaron de una hora a media hora: se ajustaron ' || cuantos || ' ya cargados.');
+       END IF;
+     END IF;
+   END $$`,
 
   // Las pocas materias que alcanzó a tener el prototipo. Cada carrera completa
   // su lista desde Administración → Materias.

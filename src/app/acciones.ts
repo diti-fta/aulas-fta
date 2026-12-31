@@ -196,10 +196,10 @@ async function leerAula(fd: FormData): Promise<{ id: number; nombre: string }> {
   return aula;
 }
 
-function leerHorario(fd: FormData): { inicio: string; fin: string } {
+function leerHorario(fd: FormData, examen: boolean): { inicio: string; fin: string } {
   const inicio = texto(fd, "hora_inicio");
   const fin = texto(fd, "hora_fin");
-  const problema = problemaDeHorario(inicio, fin);
+  const problema = problemaDeHorario(inicio, fin, examen);
   if (problema) throw new Aviso(problema);
   return { inicio: inicio!, fin: fin! };
 }
@@ -237,7 +237,7 @@ export async function crearAsignacion(
     const d = { ...(await leerDescripcion(fd, u)), examen: leerExamen(fd, tipo) };
     const cal = leerCalendario(fd, tipo) ?? { enCalendario: false, invitados: null };
     const aula = await leerAula(fd);
-    const horario = leerHorario(fd);
+    const horario = leerHorario(fd, d.examen);
     const hoyStr = hoy();
 
     type Plan = { dia: number | null; desde: string; hasta: string; fechas: string[] };
@@ -485,7 +485,7 @@ export async function moverFecha(fd: FormData): Promise<void> {
   await ejecutar(fd, "/agenda", async (u) => {
     const o = await leerOcurrencia(fd, u);
     const aula = await leerAula(fd);
-    const horario = leerHorario(fd);
+    const horario = leerHorario(fd, o.examen);
     const nota = texto(fd, "motivo");
 
     const feriado = (await feriadosEntre(o.fecha, o.fecha)).get(o.fecha);
@@ -635,11 +635,11 @@ export async function editarAsignacion(fd: FormData): Promise<void> {
     const d = await leerDescripcion(fd, u);
     const cal = leerCalendario(fd, actual.tipo);
     const aula = await leerAula(fd);
-    const horario = leerHorario(fd);
     const hoyStr = hoy();
-    const periodo = await leerPeriodo(fd, actual, hoyStr);
     // Lo que ya pasó queda como fue, también si era un examen.
     const examen = actual.fecha_fin < hoyStr ? actual.examen : leerExamen(fd, actual.tipo, actual.examen);
+    const horario = leerHorario(fd, examen);
+    const periodo = await leerPeriodo(fd, actual, hoyStr);
     const desdePedido = texto(fd, "aplicar_desde");
     const desde = esFecha(desdePedido) && desdePedido > hoyStr ? desdePedido : hoyStr;
 

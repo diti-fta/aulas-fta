@@ -86,7 +86,7 @@ export default async function Asignar({ searchParams }: { searchParams: Promise<
         </p>
       </div>
       <FormAsignar
-        areas={areas.map(({ id, nombre, tipo }) => ({ id, nombre, tipo }))}
+        areas={areas.map(({ id, nombre, tipo, examen_minutos }) => ({ id, nombre, tipo, examen_minutos }))}
         materias={materias.map(({ id, area_id, nombre, anio }) => ({ id, area_id, nombre, anio }))}
         aulas={aulas.map(({ id, nombre, capacidad, equipamiento }) => ({ id, nombre, capacidad, equipamiento }))}
         hoy={hoy()}

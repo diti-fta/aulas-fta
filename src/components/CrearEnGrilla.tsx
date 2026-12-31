@@ -42,7 +42,7 @@ import { CasillaExamen, useHorario } from "@/components/CasillaExamen";
 import { CamposCalendario } from "@/components/CamposCalendario";
 import type { Persona } from "@/components/CampoInvitados";
 
-type AreaOpcion = { id: number; nombre: string; tipo: "carrera" | "secretaria" };
+type AreaOpcion = { id: number; nombre: string; tipo: "carrera" | "secretaria"; examen_minutos: number };
 type MateriaOpcion = { id: number; area_id: number; nombre: string; anio: number | null };
 type Pedido = { aula: { id: number; nombre: string }; fecha: string; hi: string; hf: string };
 
@@ -377,9 +377,10 @@ function DialogoNueva({
   const [serie, setSerie] = useState(false);
   const [desde, setDesde] = useState(pedido.fecha);
   const [hasta, setHasta] = useState("");
-  const { hi, hf, examen, cambiarInicio, cambiarFin, cambiarExamen } = useHorario(pedido.hi, pedido.hf);
   // Con una sola carrera o área a cargo, ya viene elegida.
   const [areaId, setAreaId] = useState(areas.length === 1 ? String(areas[0].id) : "");
+  const area = areas.find((a) => String(a.id) === areaId);
+  const { hi, hf, examen, cambiarInicio, cambiarFin, cambiarExamen } = useHorario(pedido.hi, pedido.hf, area?.examen_minutos);
   const [materiaId, setMateriaId] = useState("");
   // null = lo que corresponde al área: visible si es una carrera.
   const [publicaElegida, setPublicaElegida] = useState<boolean | null>(null);
@@ -414,7 +415,6 @@ function DialogoNueva({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [resultado]);
 
-  const area = areas.find((a) => String(a.id) === areaId);
   // Las mesas de examen son de una carrera y de una sola fecha.
   const puedeSerExamen = !serie && area?.tipo === "carrera";
   const esExamen = puedeSerExamen && examen;

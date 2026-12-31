@@ -3,7 +3,7 @@ import type { Llamado, Turno } from "@/lib/turnos";
 import { fechaDeExcel, horaDeExcel } from "@/lib/xlsx";
 import { aniosDeClase, comisionesDe, nombreCorto, normalizar, sinMarcaDeAnio } from "@/lib/clases";
 import {
-  DURACION_MINIMA_MIN,
+  DURACION_MINIMA_EXAMEN_MIN,
   HORA_APERTURA,
   HORA_CIERRE,
   capitalizar,
@@ -435,6 +435,8 @@ export type MesaRevisada = {
 export type ContextoDeRevision = {
   turno: Turno;
   areaId: number;
+  /** Cuánto dura un examen de la carrera si el Excel no dice hasta cuándo. */
+  duracion: number;
   hoy: string;
   materias: MateriaDelPlan[];
   aulas: { id: number; nombre: string }[];
@@ -536,7 +538,7 @@ export function revisarMesas(filas: FilaCruda[], ctx: ContextoDeRevision): MesaR
     /* ---------- cuándo ---------- */
     const fecha = leerFechaDeCelda(celdas.fecha, anioDelTurno);
     const [inicio, finJunto] = leerHorasDeCelda(celdas.hora);
-    const fin = leerHorasDeCelda(celdas.hasta)[0] ?? finJunto ?? (inicio && finDeExamen(inicio));
+    const fin = leerHorasDeCelda(celdas.hasta)[0] ?? finJunto ?? (inicio && finDeExamen(inicio, ctx.duracion));
     const pedido = leerOrdinal(celdas.llamado);
     let llamado: Llamado | null = null;
     if (!fecha) {
@@ -558,7 +560,7 @@ export function revisarMesas(filas: FilaCruda[], ctx: ContextoDeRevision): MesaR
       problemas.push(celdas.hora === undefined ? "Falta la hora." : `No se entiende la hora: «${celdas.hora}».`);
     } else if (fin) {
       if (inicio < HORA_APERTURA || fin > HORA_CIERRE) problemas.push(`El edificio se usa de ${HORA_APERTURA} a ${HORA_CIERRE}.`);
-      else if (minutos(fin) - minutos(inicio) < DURACION_MINIMA_MIN) problemas.push(`De ${inicio} a ${fin} es menos de ${DURACION_MINIMA_MIN} minutos.`);
+      else if (minutos(fin) - minutos(inicio) < DURACION_MINIMA_EXAMEN_MIN) problemas.push(`De ${inicio} a ${fin} es menos de ${DURACION_MINIMA_EXAMEN_MIN} minutos.`);
     }
 
     /* ---------- dónde y quiénes ---------- */
@@ -644,11 +646,11 @@ export function revisarMesas(filas: FilaCruda[], ctx: ContextoDeRevision): MesaR
 /* De vuelta al Excel                                                      */
 /* ====================================================================== */
 
-/** Las mesas cargadas, en las columnas del modelo. */
-export function mesasAFilas(mesas: MesaCargada[], turno: Turno): Celda[][] {
+/** Las mesas cargadas de una carrera, en las columnas del modelo. */
+export function mesasAFilas(mesas: MesaCargada[], turno: Turno, duracion: number): Celda[][] {
   const numero = new Map(turno.llamados.map((l) => [l.id, l.numero]));
   return mesas.map((m) => {
-    const fin = m.hora_fin === finDeExamen(m.hora_inicio) ? null : m.hora_fin;
+    const fin = m.hora_fin === finDeExamen(m.hora_inicio, duracion) ? null : m.hora_fin;
     const anios = aniosDeClase(m);
     return [
       (m.llamado_id && numero.get(m.llamado_id)) ?? null,

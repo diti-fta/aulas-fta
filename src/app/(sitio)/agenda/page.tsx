@@ -121,7 +121,7 @@ export default async function Agenda({ searchParams }: { searchParams: Promise<P
 
       {admin ? (
         <ProveedorCreacion
-          areas={areasActivas.map(({ id, nombre, tipo }) => ({ id, nombre, tipo }))}
+          areas={areasActivas.map(({ id, nombre, tipo, examen_minutos }) => ({ id, nombre, tipo, examen_minutos }))}
           materias={materias.map(({ id, area_id, nombre, anio }) => ({ id, area_id, nombre, anio }))}
           hoy={hoyStr}
           calendario={calendario?.nombre ?? null}

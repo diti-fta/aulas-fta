@@ -71,8 +71,10 @@ el aula. Una clase no puede pisarse con nada, tampoco con un examen.
 
 Una mesa de examen es una asignación común con la casilla «Examen final»: ocupa
 su aula y se modifica en su ficha. `docente` es quien preside y `acompanantes`,
-los vocales. Si no se dice otra cosa dura una hora (`DURACION_EXAMEN_MIN` en
-`src/lib/fechas.ts`). Lo demás está en `src/lib/mesas.ts` y `src/lib/turnos.ts`:
+los vocales. Si no se dice otra cosa dura lo que indica su carrera en
+Administración → Carreras y áreas (`areas.examen_minutos`: una hora; en Guía de
+Turismo, media). El mínimo es media hora; para lo demás, una hora. El resto está
+en `src/lib/mesas.ts` y `src/lib/turnos.ts`:
 
 - Los **turnos** y sus **llamados** (Administración → Turnos de examen) son del
   calendario académico, iguales para todas las carreras. Cada mesa queda en su

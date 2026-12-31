@@ -12,7 +12,9 @@ export const ZONA = "America/Argentina/Cordoba";
 export const HORA_APERTURA = "07:00";
 export const HORA_CIERRE = "23:00";
 export const DURACION_MINIMA_MIN = 60;
-/** Lo que se propone para un examen final; se puede cambiar en cada uno. */
+/** Un examen final puede ser más corto que una clase. */
+export const DURACION_MINIMA_EXAMEN_MIN = 30;
+/** Lo que se propone para un examen final, salvo que la carrera tenga otra duración (`areas.examen_minutos`). */
 export const DURACION_EXAMEN_MIN = 60;
 
 export const DIAS = ["", "Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado", "Domingo"];
@@ -110,9 +112,9 @@ export function minutos(hora: string): number {
   return h * 60 + m;
 }
 
-/** A qué hora termina un examen que empieza a esa hora, si dura lo habitual. */
-export function finDeExamen(inicio: string): string {
-  const fin = Math.min(minutos(inicio) + DURACION_EXAMEN_MIN, minutos(HORA_CIERRE));
+/** A qué hora termina un examen que empieza a esa hora, si dura lo habitual en su carrera. */
+export function finDeExamen(inicio: string, duracion = DURACION_EXAMEN_MIN): string {
+  const fin = Math.min(minutos(inicio) + duracion, minutos(HORA_CIERRE));
   return `${String(Math.floor(fin / 60)).padStart(2, "0")}:${String(fin % 60).padStart(2, "0")}`;
 }
 

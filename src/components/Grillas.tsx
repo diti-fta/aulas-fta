@@ -33,11 +33,19 @@ function descripcion(u: Ocurrencia): string {
     .join("\n");
 }
 
-function Bloque({ uso, style }: { uso: Ocurrencia; style: React.CSSProperties }) {
+/** `unRenglon`: en la semana, un examen de media hora no tiene alto para dos. */
+function Bloque({ uso, style, unRenglon }: { uso: Ocurrencia; style: React.CSSProperties; unRenglon?: boolean }) {
   const clases = `absolute overflow-hidden rounded-md border-l-4 px-1.5 py-0.5 text-[11px] leading-tight shadow-sm ${colorDeUso(uso)} ${
     uso.modificada && uso.estado === "activa" && !uso.oculta ? "ring-2 ring-amber-400" : ""
   }`;
-  const contenido = (
+  const contenido = unRenglon ? (
+    <span className="block truncate">
+      <strong className="font-semibold">{titulo({ ...uso, examen: false })}</strong>{" "}
+      <span className="opacity-80">
+        · {uso.hora_inicio}–{uso.hora_fin}
+      </span>
+    </span>
+  ) : (
     <>
       <span className="block truncate font-semibold">{titulo({ ...uso, examen: false })}</span>
       <span className="block truncate opacity-80">
@@ -217,6 +225,7 @@ export function GrillaSemana({
                   <Bloque
                     key={u.id}
                     uso={u}
+                    unRenglon={minutos(u.hora_fin) - minutos(u.hora_inicio) < 45}
                     style={{
                       left: `calc(4px + (100% - 8px) * ${lugar.get(u.id)!.carril / lugar.get(u.id)!.total})`,
                       width: `calc((100% - 8px) / ${lugar.get(u.id)!.total})`,

@@ -96,13 +96,16 @@ export function avisoSinPublicar(l: { especial: boolean; publicado: boolean; tur
 }
 
 /** El turno y la carrera de un formulario, si existen y la cuenta puede tocarla. */
-export async function turnoYCarrera(fd: FormData, u: Usuario): Promise<{ turno: Turno; area: { id: number; nombre: string } }> {
+export async function turnoYCarrera(
+  fd: FormData,
+  u: Usuario
+): Promise<{ turno: Turno; area: { id: number; nombre: string; examen_minutos: number } }> {
   const turnoId = entero(fd, "turno_id");
   const turno = (await listarTurnos()).find((t) => t.id === turnoId);
   if (!turno) throw new Aviso("Ese turno de examen ya no existe.");
   const [area] = (await sql`
-    SELECT id, nombre FROM areas WHERE id = ${entero(fd, "area_id")} AND tipo = 'carrera'
-  `) as { id: number; nombre: string }[];
+    SELECT id, nombre, examen_minutos FROM areas WHERE id = ${entero(fd, "area_id")} AND tipo = 'carrera'
+  `) as { id: number; nombre: string; examen_minutos: number }[];
   if (!area) throw new Aviso("Elegí la carrera.");
   exigir(puedeArea(u, area.id), `Las mesas de ${area.nombre} las maneja quien tiene a cargo esa carrera.`);
   return { turno, area };

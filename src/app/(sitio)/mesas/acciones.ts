@@ -125,6 +125,7 @@ export async function importarMesas(_prev: ResultadoCarga, fd: FormData): Promis
     const filas = revisarMesas(leido.filas, {
       turno,
       areaId: area.id,
+      duracion: area.examen_minutos,
       hoy: hoy(),
       materias: materias.filter((m) => m.area_id === area.id),
       aulas,

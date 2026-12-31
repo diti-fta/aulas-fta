@@ -11,7 +11,7 @@ import { CasillaPublica } from "@/components/CasillaPublica";
 import { CasillaExamen, useHorario } from "@/components/CasillaExamen";
 import { CamposCalendario } from "@/components/CamposCalendario";
 
-type AreaOpcion = { id: number; nombre: string; tipo: "carrera" | "secretaria" };
+type AreaOpcion = { id: number; nombre: string; tipo: "carrera" | "secretaria"; examen_minutos: number };
 type MateriaOpcion = { id: number; area_id: number; nombre: string; anio: number | null };
 type AulaOpcion = { id: number; nombre: string; capacidad: number; equipamiento: string | null };
 
@@ -70,9 +70,11 @@ export function FormAsignar({
   const [desde, setDesde] = useState(inicial.desde ?? "");
   const [hasta, setHasta] = useState(inicial.hasta ?? "");
   const [dias, setDias] = useState<number[]>(inicial.dias ?? []);
+  const area = areas.find((a) => String(a.id) === areaId);
   const { hi, hf, examen, cambiarInicio, cambiarFin, cambiarExamen } = useHorario(
     inicial.hi ?? "08:00",
-    inicial.hf ?? (inicial.examen ? finDeExamen(inicial.hi ?? "08:00") : "10:00"),
+    inicial.hf ?? (inicial.examen ? finDeExamen(inicial.hi ?? "08:00", area?.examen_minutos) : "10:00"),
+    area?.examen_minutos,
     inicial.examen
   );
 
@@ -100,7 +102,6 @@ export function FormAsignar({
     }
   }, [desde, hasta]);
 
-  const area = areas.find((a) => String(a.id) === areaId);
   const materiasDelArea = useMemo(
     () => materias.filter((m) => String(m.area_id) === areaId),
     [materias, areaId]

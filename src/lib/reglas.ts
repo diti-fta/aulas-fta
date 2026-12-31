@@ -2,6 +2,7 @@ import { sql } from "@/lib/db";
 import { ensureSchema } from "@/lib/schema";
 import { titulo } from "@/lib/datos";
 import {
+  DURACION_MINIMA_EXAMEN_MIN,
   DURACION_MINIMA_MIN,
   HORA_APERTURA,
   HORA_CIERRE,
@@ -18,7 +19,8 @@ import {
  *   La única excepción es entre exámenes finales: la misma mesa toma varias
  *   materias a la vez, así que pueden compartir el aula. Se avisa con cuáles.
  * - Se usa de lunes a sábado, entre HORA_APERTURA y HORA_CIERRE.
- * - Cada uso dura por lo menos DURACION_MINIMA_MIN minutos.
+ * - Cada uso dura por lo menos DURACION_MINIMA_MIN minutos; un examen final,
+ *   DURACION_MINIMA_EXAMEN_MIN.
  * - No se asigna en feriados ni en fechas que ya pasaron.
  */
 
@@ -47,14 +49,17 @@ export type Choque = {
 };
 
 /** Devuelve el problema con el horario, o null si está bien. */
-export function problemaDeHorario(inicio: unknown, fin: unknown): string | null {
+export function problemaDeHorario(inicio: unknown, fin: unknown, examen: boolean): string | null {
   if (!esHora(inicio) || !esHora(fin)) return "Falta el horario de inicio o de fin.";
   if (minutos(inicio) < minutos(HORA_APERTURA) || minutos(fin) > minutos(HORA_CIERRE)) {
     return `El edificio se usa de ${HORA_APERTURA} a ${HORA_CIERRE}.`;
   }
   if (minutos(fin) <= minutos(inicio)) return "La hora de fin tiene que ser posterior a la de inicio.";
-  if (minutos(fin) - minutos(inicio) < DURACION_MINIMA_MIN) {
-    return `Cada uso dura por lo menos ${DURACION_MINIMA_MIN} minutos.`;
+  const minimo = examen ? DURACION_MINIMA_EXAMEN_MIN : DURACION_MINIMA_MIN;
+  if (minutos(fin) - minutos(inicio) < minimo) {
+    return examen
+      ? `Un examen dura por lo menos ${minimo} minutos.`
+      : `Cada uso dura por lo menos ${minimo} minutos. Solo los exámenes finales pueden durar menos.`;
   }
   return null;
 }

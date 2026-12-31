@@ -145,6 +145,9 @@ export async function eliminarAula(fd: FormData) {
 
 /* ---------- áreas ---------- */
 
+/** Lo que se puede elegir como duración habitual de los exámenes de una carrera. */
+const DURACIONES_EXAMEN = [30, 45, 60, 90, 120];
+
 function leerArea(fd: FormData) {
   const nombre = texto(fd, "nombre");
   if (!nombre) throw new Aviso("Falta el nombre.");
@@ -180,13 +183,20 @@ export async function actualizarArea(fd: FormData) {
     const id = entero(fd, "id");
     const a = leerArea(fd);
     const [antes] = (await sql`
-      SELECT nombre, tipo, responsable, email, activa FROM areas WHERE id = ${id}
-    `) as { nombre: string; tipo: string; responsable: string | null; email: string | null; activa: boolean }[];
+      SELECT nombre, tipo, responsable, email, activa, examen_minutos FROM areas WHERE id = ${id}
+    `) as {
+      nombre: string; tipo: string; responsable: string | null; email: string | null; activa: boolean; examen_minutos: number;
+    }[];
     if (!antes) throw new Aviso("Esa área ya no existe.");
+    // Las secretarías no la muestran: queda como estaba.
+    const duracion = entero(fd, "examen_minutos") ?? antes.examen_minutos;
+    if (duracion !== antes.examen_minutos && !DURACIONES_EXAMEN.includes(duracion)) {
+      throw new Aviso("Elegí cuánto duran los exámenes de la carrera.");
+    }
     await sql`
       UPDATE areas
          SET nombre = ${a.nombre}, tipo = ${a.tipo}, responsable = ${a.responsable},
-             email = ${a.email}, activa = ${activo(fd)}
+             email = ${a.email}, activa = ${activo(fd)}, examen_minutos = ${duracion}
        WHERE id = ${id}
     `;
     await registrar(u, {
@@ -203,6 +213,7 @@ export async function actualizarArea(fd: FormData) {
           ["responsable", antes.responsable, a.responsable],
           ["correo", antes.email, a.email],
           ["activa", antes.activa, activo(fd)],
+          ["duración de los exámenes", `${antes.examen_minutos} min`, `${duracion} min`],
         ])
       ),
     });

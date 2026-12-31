@@ -22,7 +22,7 @@ export async function GET(pedido: Request) {
 
   const mesas = p.get("modelo") === "1" ? [] : (await mesasDeTurno(turno.id, area.id)).filter((m) => m.estado === "activa");
   const filas = mesas.length
-    ? mesasAFilas(mesas, turno)
+    ? mesasAFilas(mesas, turno, area.examen_minutos)
     : modeloDeMesas((await listarMaterias(true)).filter((m) => m.area_id === area.id), turno);
 
   const archivo = `mesas-${slugCarrera(area.nombre)}-${slugCarrera(turno.nombre)}${mesas.length ? "" : "-modelo"}.xlsx`;
