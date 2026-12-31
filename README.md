@@ -97,10 +97,12 @@ en `src/lib/mesas.ts` y `src/lib/turnos.ts`:
   antes de que termine la otra, plegado; los datos que faltan, en amarillo; dos
   mesas que comparten el aula, plegadas, porque es lo habitual.
   Ninguno impide publicar.
-- Las **vocalías** que le tocan a cada docente (`src/lib/vocalias.ts`) salen de lo
-  que preside: por cada mesa, tantas como vocales lleva (`areas.vocales`: uno; en
-  Gastronomía, dos). Suman todas las carreras. Un nombre que puede ser de más de
-  un docente se cuenta aparte hasta que la coordinación lo aclare.
+- El reparto de **vocalías** (`src/lib/vocalias.ts`) no tiene una meta fija: a cada
+  docente se lo compara con lo que le tocaría si las que hay se repartieran en
+  proporción a lo que preside cada uno, sumando todas las carreras. Las mesas que
+  toma juntas (misma hora y aula) cuentan como una. Un nombre que puede ser de más
+  de un docente se cuenta aparte hasta que la coordinación lo aclare. Cuántos
+  vocales lleva cada mesa está en `areas.vocales`: uno; en Gastronomía, dos.
 - Las listas de mesas tienen nombres de docentes: no van al repositorio.
 
 ## Propuesta a los docentes

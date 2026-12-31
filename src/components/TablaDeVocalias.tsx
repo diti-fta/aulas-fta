@@ -7,21 +7,47 @@ import type { CuentaDeDocente } from "@/lib/vocalias";
 import { normalizar } from "@/lib/clases";
 import { campo, tarjeta } from "@/components/ui";
 
-const COLUMNAS = "sm:grid-cols-[minmax(0,1fr)_4.5rem_4.5rem_4.5rem_7.5rem]";
+const COLUMNAS = "sm:grid-cols-[minmax(0,1fr)_4rem_4.5rem_5.5rem_5.5rem]";
 
-/** Las cuentas de cada docente. Al tocar uno se ven sus mesas. */
-export function TablaDeVocalias({ docentes }: { docentes: CuentaDeDocente[] }) {
+const GRUPOS = [
+  { cual: "menos", titulo: "Tienen de menos" },
+  { cual: "parejo", titulo: "Parejos" },
+  { cual: "mas", titulo: "Tienen de más" },
+] as const;
+
+/** Las cuentas de cada docente. Al tocar uno se ven sus mesas; al tocar un grupo, solo los suyos. */
+export function TablaDeVocalias({ docentes, margen }: { docentes: CuentaDeDocente[]; margen: number }) {
   const [texto, setTexto] = useState("");
+  const [grupo, setGrupo] = useState<CuentaDeDocente["reparto"]>(null);
   const visibles = useMemo(() => {
     const palabras = normalizar(texto).split(/[^\p{L}]+/u).filter(Boolean);
     return docentes.filter((d) => {
       const nombre = normalizar(d.nombre);
-      return palabras.every((p) => nombre.includes(p));
+      return (!grupo || d.reparto === grupo) && palabras.every((p) => nombre.includes(p));
     });
-  }, [texto, docentes]);
+  }, [texto, grupo, docentes]);
 
   return (
     <section className="space-y-3">
+      <div className="grid gap-3 sm:grid-cols-3">
+        {GRUPOS.map(({ cual, titulo }) => {
+          const n = docentes.filter((d) => d.reparto === cual).length;
+          return (
+            <button
+              key={cual}
+              type="button"
+              aria-pressed={grupo === cual}
+              onClick={() => setGrupo(grupo === cual ? null : cual)}
+              className={`${tarjeta} px-5 py-3 text-left text-sm transition hover:border-emerald-500 aria-pressed:border-emerald-500 aria-pressed:ring-2 aria-pressed:ring-emerald-500/30 dark:hover:border-emerald-500 dark:aria-pressed:border-emerald-500`}
+            >
+              <span className="block text-zinc-500 dark:text-zinc-400">{titulo}</span>
+              <span className="mt-0.5 block text-lg font-semibold tabular-nums">
+                {n} {n === 1 ? "docente" : "docentes"}
+              </span>
+            </button>
+          );
+        })}
+      </div>
       <div className="relative" role="search">
         <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-zinc-400" />
         <input
@@ -41,8 +67,8 @@ export function TablaDeVocalias({ docentes }: { docentes: CuentaDeDocente[] }) {
           <span>Docente</span>
           <span className="text-right">Preside</span>
           <span className="text-right">Es vocal</span>
-          <span className="text-right">Le tocan</span>
-          <span className="text-right">Diferencia</span>
+          <span className="text-right">Le tocarían</span>
+          <span className="text-right">Reparto</span>
         </div>
         {visibles.length === 0 && <p className="px-5 py-4 text-sm text-zinc-500 dark:text-zinc-400">Ningún docente coincide.</p>}
         <ul className="divide-y divide-zinc-100 dark:divide-zinc-800">
@@ -51,6 +77,12 @@ export function TablaDeVocalias({ docentes }: { docentes: CuentaDeDocente[] }) {
           ))}
         </ul>
       </div>
+      <p className="text-xs text-zinc-500 dark:text-zinc-400">
+        «Le tocarían» son las vocalías que tendría cada uno si las que hay se repartieran en proporción a lo que preside.
+        {margen > 1
+          ? ` Hasta ${margen} de diferencia se considera parejo: es una sola materia, contada en cada llamado.`
+          : " Una de diferencia se considera parejo."}
+      </p>
     </section>
   );
 }
@@ -68,12 +100,13 @@ function Docente({ docente: d }: { docente: CuentaDeDocente }) {
               <span className="font-medium">{d.nombre}</span>
               <span className="block text-xs text-zinc-500 dark:text-zinc-400">{d.carreras.map((c) => c.nombre).join(" · ")}</span>
               <span className="block text-xs text-zinc-600 sm:hidden dark:text-zinc-300">
-                Preside {d.preside} · es vocal en {d.vocal} · le tocan {d.tocan}
+                Preside {d.preside} · es vocal en {d.vocal}
+                {d.reparto && ` · le tocarían ${d.tocarian}`}
               </span>
             </span>
             <span className="hidden text-right tabular-nums sm:block">{d.preside}</span>
             <span className="hidden text-right tabular-nums sm:block">{d.vocal}</span>
-            <span className="hidden text-right tabular-nums sm:block">{d.tocan}</span>
+            <span className="hidden text-right tabular-nums sm:block">{d.reparto ? d.tocarian : "—"}</span>
             <span className="text-right">
               <Diferencia docente={d} />
             </span>
@@ -87,7 +120,9 @@ function Docente({ docente: d }: { docente: CuentaDeDocente }) {
                   href={`/asignaciones/${m.asignacion_id}`}
                   className="grid gap-x-3 py-1.5 pl-11 pr-5 transition hover:bg-zinc-100 sm:grid-cols-[4.5rem_8rem_minmax(0,1fr)_8rem] dark:hover:bg-zinc-800/50"
                 >
-                  <span className={m.preside ? "font-medium" : "text-zinc-600 dark:text-zinc-300"}>{m.preside ? "Preside" : "Vocal"}</span>
+                  <span className={m.junta ? "text-zinc-400 dark:text-zinc-500" : m.preside ? "font-medium" : "text-zinc-600 dark:text-zinc-300"}>
+                    {m.junta ? "junto con" : m.preside ? "Preside" : "Vocal"}
+                  </span>
                   <span className="tabular-nums">{m.cuando}</span>
                   <span>
                     {m.nombre} <span className="text-zinc-500 dark:text-zinc-400">· {m.carrera}</span>
@@ -113,14 +148,10 @@ function Diferencia({ docente: d }: { docente: CuentaDeDocente }) {
       </span>
     );
   }
-  const n = d.vocal - d.tocan;
-  if (n < 0) {
-    return (
-      <span className={`${chip} bg-amber-100 text-amber-950 dark:bg-amber-950 dark:text-amber-200`}>
-        {n === -1 ? "le falta 1" : `le faltan ${-n}`}
-      </span>
-    );
+  const n = d.vocal - d.tocarian;
+  if (d.reparto === "menos") {
+    return <span className={`${chip} bg-amber-100 text-amber-950 dark:bg-amber-950 dark:text-amber-200`}>{-n} menos</span>;
   }
-  if (n > 0) return <span className={`${chip} bg-sky-100 text-sky-950 dark:bg-sky-950 dark:text-sky-200`}>{n} de más</span>;
-  return <span className={`${chip} bg-emerald-100 text-emerald-900 dark:bg-emerald-950 dark:text-emerald-200`}>al día</span>;
+  if (d.reparto === "mas") return <span className={`${chip} bg-sky-100 text-sky-950 dark:bg-sky-950 dark:text-sky-200`}>{n} más</span>;
+  return <span className={`${chip} bg-emerald-100 text-emerald-900 dark:bg-emerald-950 dark:text-emerald-200`}>parejo</span>;
 }

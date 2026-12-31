@@ -508,8 +508,8 @@ export const SCHEMA_STATEMENTS = [
    END $$`,
 
   // Cuántos vocales lleva cada mesa, además de quien preside. En Gastronomía son
-  // dos, por cómo se toman sus exámenes. De acá sale cuántas vocalías le tocan a
-  // cada docente (src/lib/vocalias.ts).
+  // dos, por cómo se toman sus exámenes. De acá sale a qué mesas les faltan
+  // vocales (src/lib/vocalias.ts).
   `DO $$
    BEGIN
      IF NOT EXISTS (

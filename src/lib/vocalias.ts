@@ -8,10 +8,14 @@ import { nombreDeMesa, personasDe } from "@/lib/mesas";
  * Cuántas mesas preside y en cuántas es vocal cada docente, para repartir las
  * vocalías de manera pareja.
  *
- * Por cada mesa que alguien preside, otros tienen que ser vocales: uno, o dos
- * en Gastronomía (`areas.vocales`). Esa misma cantidad es la que le toca
- * devolver siendo vocal en mesas ajenas. Así las cuentas cierran: si todas las
- * mesas están completas, lo que les toca a todos es igual a las vocalías que hay.
+ * No hay una meta fija: la regla de dos vocalías por cada mesa que se preside no
+ * se puede cumplir, porque casi todas las mesas llevan un solo vocal. Lo que se
+ * mira es que el reparto sea justo: a cada docente se lo compara con lo que le
+ * tocaría si las vocalías que hay se repartieran en proporción a lo que preside
+ * cada uno.
+ *
+ * Las mesas que alguien toma juntas, a la misma hora y en la misma aula, cuentan
+ * como una: va una sola vez.
  */
 
 export type MesaDeVocalia = {
@@ -22,6 +26,8 @@ export type MesaDeVocalia = {
   carrera: string;
   aula: string;
   preside: boolean;
+  /** Va junta con la anterior: misma hora, misma aula y mismo papel. */
+  junta: boolean;
 };
 
 export type CuentaDeDocente = {
@@ -31,8 +37,10 @@ export type CuentaDeDocente = {
   carreras: { id: number; nombre: string; mesas: number }[];
   preside: number;
   vocal: number;
-  /** Las vocalías que le tocan por lo que preside. */
-  tocan: number;
+  /** Las que le tocarían en un reparto parejo de las que hay. */
+  tocarian: number;
+  /** Cómo está frente a ese reparto. NULL: no se lo puede comparar. */
+  reparto: "menos" | "parejo" | "mas" | null;
   /**
    * «dudoso»: el nombre puede ser de más de un docente, así que sus números van
    * aparte y no dicen nada de nadie. «afuera»: no es docente de la facultad.
@@ -41,7 +49,7 @@ export type CuentaDeDocente = {
   mesas: MesaDeVocalia[];
 };
 
-export type MesaIncompleta = MesaDeVocalia & { area_id: number; tiene: number; lleva: number };
+export type MesaIncompleta = Omit<MesaDeVocalia, "preside" | "junta"> & { area_id: number; tiene: number; lleva: number };
 
 type Nombres = Map<string, NombreEnMesas>;
 
@@ -58,10 +66,21 @@ function identificar(escrito: string, areaId: number, nombres: Nombres | undefin
     : { clave: `n${clave}`, nombre: escrito, aparte: null };
 }
 
-/** `mesas`: las del turno, de todas las carreras. `nombres`: quién es cada uno, por carrera. */
-export function contarVocalias(mesas: Ocurrencia[], areas: Pick<Area, "id" | "vocales">[], nombres: Map<number, Nombres>) {
+/**
+ * `mesas`: las del turno, de todas las carreras. `nombres`: quién es cada uno,
+ * por carrera. `margen`: hasta cuántas vocalías de diferencia son lo mismo. Con
+ * una por llamado alcanza: es lo que cambia por una sola materia.
+ */
+export function contarVocalias(
+  mesas: Ocurrencia[],
+  areas: Pick<Area, "id" | "vocales">[],
+  nombres: Map<number, Nombres>,
+  margen: number
+) {
   const lleva = new Map(areas.map((a) => [a.id, a.vocales]));
   const cuentas = new Map<string, CuentaDeDocente>();
+  /** Lo que ya se contó: la persona, el papel, la hora y el aula. */
+  const contadas = new Set<string>();
   const incompletas: MesaIncompleta[] = [];
 
   for (const m of mesas) {
@@ -83,33 +102,46 @@ export function contarVocalias(mesas: Ocurrencia[], areas: Pick<Area, "id" | "vo
     };
     const deLaMesa = lleva.get(m.area_id) ?? 1;
     if (vocales.size < deLaMesa) {
-      incompletas.push({ ...datos, preside: false, area_id: m.area_id, tiene: vocales.size, lleva: deLaMesa });
+      incompletas.push({ ...datos, area_id: m.area_id, tiene: vocales.size, lleva: deLaMesa });
     }
     for (const [grupo, preside] of [[presiden, true], [vocales, false]] as const) {
       for (const q of grupo.values()) {
-        const c = cuentas.get(q.clave) ?? { ...q, carreras: [], preside: 0, vocal: 0, tocan: 0, mesas: [] };
+        const c = cuentas.get(q.clave) ?? { ...q, carreras: [], preside: 0, vocal: 0, tocarian: 0, reparto: null, mesas: [] };
         cuentas.set(q.clave, c);
-        if (preside) {
-          c.preside += 1;
-          c.tocan += deLaMesa;
-        } else {
-          c.vocal += 1;
-        }
+        const citacion = [q.clave, preside, m.fecha, m.hora_inicio, m.aula_id].join("|");
+        const junta = contadas.has(citacion);
+        contadas.add(citacion);
+        if (!junta) c[preside ? "preside" : "vocal"] += 1;
         const carrera = c.carreras.find((x) => x.id === m.area_id);
         if (carrera) carrera.mesas += 1;
         else c.carreras.push({ id: m.area_id, nombre: datos.carrera, mesas: 1 });
-        c.mesas.push({ ...datos, preside });
+        c.mesas.push({ ...datos, preside, junta });
       }
     }
   }
 
-  // Primero, a quienes más les falta; al final, los que no se pueden comparar.
+  const comparables = [...cuentas.values()].filter((c) => !c.aparte);
+  const suma = (que: "preside" | "vocal") => comparables.reduce((s, c) => s + c[que], 0);
+  /** Cuántas vocalías hay por cada mesa que se preside. */
+  const promedio = suma("preside") > 0 ? suma("vocal") / suma("preside") : 0;
+  for (const c of comparables) {
+    c.tocarian = Math.round(c.preside * promedio);
+    const diferencia = c.vocal - c.tocarian;
+    c.reparto = Math.abs(diferencia) <= margen ? "parejo" : diferencia < 0 ? "menos" : "mas";
+  }
+  for (const c of cuentas.values()) {
+    // Las que van juntas, seguidas.
+    const lugar = (m: MesaDeVocalia) => `${m.fecha} ${m.cuando.slice(-5)} ${m.aula} ${m.preside ? 0 : 1}`;
+    c.mesas.sort((a, b) => lugar(a).localeCompare(lugar(b)));
+  }
+
+  // De quien tiene menos a quien tiene más; al final, los que no se pueden comparar.
   const docentes = [...cuentas.values()].sort(
     (a, b) =>
       Number(a.aparte !== null) - Number(b.aparte !== null) ||
-      a.vocal - a.tocan - (b.vocal - b.tocan) ||
+      a.vocal - a.tocarian - (b.vocal - b.tocarian) ||
       b.preside - a.preside ||
       a.nombre.localeCompare(b.nombre, "es")
   );
-  return { docentes, incompletas };
+  return { docentes, incompletas, promedio };
 }

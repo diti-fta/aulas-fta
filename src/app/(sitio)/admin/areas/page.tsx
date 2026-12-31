@@ -127,8 +127,8 @@ export default async function AdminAreas({ searchParams }: { searchParams: Promi
         En las carreras, el responsable es el coordinador o director de la carrera: aparece en el detalle de cada
         asignación para saber a quién consultar. «Examen final» es lo que dura cada mesa de esa carrera si no se dice otra
         cosa: vale para las que se carguen desde ahora y se puede cambiar en cada una. «Vocales» es cuántos lleva cada
-        mesa además de quien preside: de ahí sale cuántas vocalías le tocan a cada docente. Solo se pueden eliminar las
-        que no tienen materias ni asignaciones.
+        mesa además de quien preside: de ahí sale a cuáles les faltan. Solo se pueden eliminar las que no tienen materias
+        ni asignaciones.
       </p>
     </div>
   );

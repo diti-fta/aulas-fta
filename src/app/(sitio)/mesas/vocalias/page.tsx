@@ -20,8 +20,9 @@ export const metadata: Metadata = { title: "Vocalías" };
 export const dynamic = "force-dynamic";
 
 /**
- * Cuántas mesas preside y en cuántas es vocal cada docente. Es solo para mirar:
- * le sirve a la coordinación para repartir las vocalías.
+ * Si las vocalías están repartidas de manera justa: cuántas mesas preside y en
+ * cuántas es vocal cada docente, comparado con un reparto parejo. Es solo para
+ * mirar: le sirve a la coordinación para distribuirlas.
  *
  * Los números suman siempre todas las carreras, también las que la cuenta no
  * maneja: una carrera sola no alcanza para saber si a alguien le toca más o menos.
@@ -43,16 +44,13 @@ export default async function Vocalias({ searchParams }: { searchParams: Promise
       carreras.map(async (c) => [c.id, await nombresEnMesas(c.id, mesas.filter((m) => m.area_id === c.id), docentes)] as const)
     )
   );
-  const cuentas = contarVocalias(mesas, areas, nombres);
+  const cuentas = contarVocalias(mesas, areas, nombres, turno.llamados.length);
 
   const carrera = carreras.find((c) => String(c.id) === p.carrera) ?? null;
   const lista = cuentas.docentes.filter((d) => !carrera || d.carreras.some((c) => c.id === carrera.id));
   const incompletas = cuentas.incompletas.filter((m) => !carrera || m.area_id === carrera.id);
   const dudosos = lista.filter((d) => d.aparte === "dudoso");
-  const comparables = lista.filter((d) => !d.aparte);
-  const cuantos = (que: (diferencia: number) => boolean) => comparables.filter((d) => que(d.vocal - d.tocan)).length;
-  const conMas = carreras.filter((c) => c.vocales > 1);
-  const numero = (n: number) => (n === 1 ? "una" : n === 2 ? "dos" : "tres");
+  const promedio = cuentas.promedio.toLocaleString("es-AR", { maximumFractionDigits: 1 });
   /** Dónde se aclara quién es: por ahora, solo la administración total. */
   const aclarar = (areaId: number) =>
     puedeArea(usuario, areaId) && (correo.habilitado || puedeCuentas(usuario)) ? `/mesas/propuesta?turno=${turno.id}&carrera=${areaId}` : null;
@@ -70,9 +68,8 @@ export default async function Vocalias({ searchParams }: { searchParams: Promise
           </Link>
           <h1 className="mt-2 text-xl font-semibold">Vocalías</h1>
           <p className="mt-1 max-w-2xl text-sm text-zinc-500 dark:text-zinc-400">
-            Por cada mesa que preside, a un docente le toca ser vocal en otra
-            {conMas.length > 0 && ` (en ${conMas.map((c) => `${nombreCorto(c.nombre)}, en ${numero(c.vocales)}`).join("; en ")})`}. Los
-            números suman todas las carreras y cuentan cada llamado por separado.
+            Compara a cada docente con un reparto parejo de las vocalías que hay: hoy hay {promedio} por cada mesa que se
+            preside. Suma todas las carreras, y las mesas que alguien toma juntas cuentan como una.
           </p>
         </div>
         <form method="get" className="grid w-full gap-3 sm:w-auto sm:grid-cols-[15rem_15rem]">
@@ -103,21 +100,6 @@ export default async function Vocalias({ searchParams }: { searchParams: Promise
         <p className={`${tarjeta} p-5 text-sm`}>Todavía no hay mesas cargadas para este turno.</p>
       ) : (
         <>
-          <dl className="grid gap-3 text-sm sm:grid-cols-3">
-            {[
-              ["Con menos vocalías de las que les tocan", cuantos((n) => n < 0)],
-              ["Al día", cuantos((n) => n === 0)],
-              ["Con más de las que les tocan", cuantos((n) => n > 0)],
-            ].map(([titulo, n]) => (
-              <div key={titulo} className={`${tarjeta} px-5 py-3`}>
-                <dt className="text-zinc-500 dark:text-zinc-400">{titulo}</dt>
-                <dd className="mt-0.5 text-lg font-semibold tabular-nums">
-                  {n} {n === 1 ? "docente" : "docentes"}
-                </dd>
-              </div>
-            ))}
-          </dl>
-
           {incompletas.length > 0 && (
             <details className={`${tarjeta} text-sm`}>
               <summary className="flex cursor-pointer items-start gap-2 px-5 py-3">
@@ -166,7 +148,7 @@ export default async function Vocalias({ searchParams }: { searchParams: Promise
             </div>
           )}
 
-          <TablaDeVocalias key={carrera?.id ?? "todas"} docentes={lista} />
+          <TablaDeVocalias key={carrera?.id ?? "todas"} docentes={lista} margen={turno.llamados.length} />
         </>
       )}
     </div>
