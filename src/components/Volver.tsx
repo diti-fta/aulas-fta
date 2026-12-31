@@ -24,6 +24,7 @@ const NOMBRES: [string, string][] = [
   ["/disponibilidad", "Disponibilidad"],
   ["/asignar", "Asignar aula"],
   ["/mesas/propuesta", "Propuesta a los docentes"],
+  ["/mesas/vocalias", "Vocalías"],
   ["/mesas", "Exámenes"],
   ["/admin/registro", "Registro"],
 ];

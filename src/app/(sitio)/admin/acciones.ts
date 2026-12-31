@@ -183,20 +183,24 @@ export async function actualizarArea(fd: FormData) {
     const id = entero(fd, "id");
     const a = leerArea(fd);
     const [antes] = (await sql`
-      SELECT nombre, tipo, responsable, email, activa, examen_minutos FROM areas WHERE id = ${id}
+      SELECT nombre, tipo, responsable, email, activa, examen_minutos, vocales FROM areas WHERE id = ${id}
     `) as {
       nombre: string; tipo: string; responsable: string | null; email: string | null; activa: boolean; examen_minutos: number;
+      vocales: number;
     }[];
     if (!antes) throw new Aviso("Esa área ya no existe.");
-    // Las secretarías no la muestran: queda como estaba.
+    // Las secretarías no muestran ni la duración ni los vocales: quedan como estaban.
     const duracion = entero(fd, "examen_minutos") ?? antes.examen_minutos;
     if (duracion !== antes.examen_minutos && !DURACIONES_EXAMEN.includes(duracion)) {
       throw new Aviso("Elegí cuánto duran los exámenes de la carrera.");
     }
+    const vocales = entero(fd, "vocales") ?? antes.vocales;
+    if (vocales < 1 || vocales > 3) throw new Aviso("Elegí cuántos vocales lleva cada mesa: de uno a tres.");
     await sql`
       UPDATE areas
          SET nombre = ${a.nombre}, tipo = ${a.tipo}, responsable = ${a.responsable},
-             email = ${a.email}, activa = ${activo(fd)}, examen_minutos = ${duracion}
+             email = ${a.email}, activa = ${activo(fd)}, examen_minutos = ${duracion},
+             vocales = ${vocales}
        WHERE id = ${id}
     `;
     await registrar(u, {
@@ -214,6 +218,7 @@ export async function actualizarArea(fd: FormData) {
           ["correo", antes.email, a.email],
           ["activa", antes.activa, activo(fd)],
           ["duración de los exámenes", `${antes.examen_minutos} min`, `${duracion} min`],
+          ["vocales por mesa", String(antes.vocales), String(vocales)],
         ])
       ),
     });

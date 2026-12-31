@@ -25,6 +25,9 @@ de 2025), cuyo export crudo quedó en `../anything/` como respaldo.
   docente, materia, comisión o año (`src/lib/buscar-mesas.ts`). Con «Todas las
   carreras» se miran juntas las que maneja la cuenta; publicar, cargar o borrar
   se hace en cada una.
+- **Vocalías** (con contraseña, `/mesas/vocalias`): cuántas mesas preside y en
+  cuántas es vocal cada docente, para repartirlas de manera pareja. Es solo para
+  mirar.
 - **Propuesta a los docentes** (`/mesas/propuesta`): cada docente recibe por
   correo sus mesas y las acepta o pide un cambio, sin tener cuenta en la app.
 - **Exámenes finales** (pública, `/examenes`): lo que publicó cada carrera, por
@@ -94,6 +97,10 @@ en `src/lib/mesas.ts` y `src/lib/turnos.ts`:
   antes de que termine la otra, plegado; los datos que faltan, en amarillo; dos
   mesas que comparten el aula, plegadas, porque es lo habitual.
   Ninguno impide publicar.
+- Las **vocalías** que le tocan a cada docente (`src/lib/vocalias.ts`) salen de lo
+  que preside: por cada mesa, tantas como vocales lleva (`areas.vocales`: uno; en
+  Gastronomía, dos). Suman todas las carreras. Un nombre que puede ser de más de
+  un docente se cuenta aparte hasta que la coordinación lo aclare.
 - Las listas de mesas tienen nombres de docentes: no van al repositorio.
 
 ## Propuesta a los docentes

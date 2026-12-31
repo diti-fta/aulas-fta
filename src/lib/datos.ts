@@ -25,6 +25,8 @@ export type Area = {
   activa: boolean;
   /** Cuánto dura un examen final de la carrera si no se dice otra cosa. */
   examen_minutos: number;
+  /** Cuántos vocales lleva cada mesa de examen, además de quien preside. */
+  vocales: number;
   usos: number;
 };
 
@@ -147,7 +149,7 @@ export async function listarAulas(soloActivas = false): Promise<Aula[]> {
 export async function listarAreas(soloActivas = false): Promise<Area[]> {
   await ensureSchema();
   return (await sql`
-    SELECT ar.id, ar.nombre, ar.tipo, ar.responsable, ar.email, ar.activa, ar.examen_minutos,
+    SELECT ar.id, ar.nombre, ar.tipo, ar.responsable, ar.email, ar.activa, ar.examen_minutos, ar.vocales,
            (SELECT COUNT(*)::int FROM asignaciones a WHERE a.area_id = ar.id)
          + (SELECT COUNT(*)::int FROM materias m WHERE m.area_id = ar.id) AS usos
       FROM areas ar

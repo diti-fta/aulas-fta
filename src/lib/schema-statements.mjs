@@ -8,7 +8,7 @@
  * Al cambiar estas sentencias hay que subir SCHEMA_VERSION: si no, la
  * migración no llega a las bases que ya existen.
  */
-export const SCHEMA_VERSION = 12;
+export const SCHEMA_VERSION = 13;
 
 export const SCHEMA_STATEMENTS = [
   // Necesaria para que la base misma impida dos usos del mismo aula que se
@@ -504,6 +504,20 @@ export const SCHEMA_STATEMENTS = [
          VALUES ('PUERTA', 'modificar', 'examen', guia,
                  'Los exámenes de Guía de Turismo pasaron de una hora a media hora: se ajustaron ' || cuantos || ' ya cargados.');
        END IF;
+     END IF;
+   END $$`,
+
+  // Cuántos vocales lleva cada mesa, además de quien preside. En Gastronomía son
+  // dos, por cómo se toman sus exámenes. De acá sale cuántas vocalías le tocan a
+  // cada docente (src/lib/vocalias.ts).
+  `DO $$
+   BEGIN
+     IF NOT EXISTS (
+       SELECT 1 FROM information_schema.columns
+        WHERE table_schema = current_schema() AND table_name = 'areas' AND column_name = 'vocales'
+     ) THEN
+       ALTER TABLE areas ADD COLUMN vocales INTEGER NOT NULL DEFAULT 1 CHECK (vocales BETWEEN 1 AND 3);
+       UPDATE areas SET vocales = 2 WHERE nombre = 'TU en Gastronomía';
      END IF;
    END $$`,
 

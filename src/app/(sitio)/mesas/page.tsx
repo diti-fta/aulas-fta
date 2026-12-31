@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { AlertTriangle, Clock, Download, Eye, EyeOff, Info, MailCheck, Plus, Send, Trash2, Users } from "lucide-react";
+import { AlertTriangle, Clock, Download, Eye, EyeOff, Info, MailCheck, Plus, Scale, Send, Trash2, Users } from "lucide-react";
 import { usuarioActual } from "@/lib/auth";
 import { areasPermitidas, puedeAulasYFeriados, puedeCuentas } from "@/lib/permisos";
 import { estadoCorreo } from "@/lib/correo";
@@ -182,9 +182,17 @@ export default async function Mesas({ searchParams }: { searchParams: Promise<Pa
               );
             })}
           </ul>
-          <p className="border-t border-zinc-200 px-5 py-3 text-xs text-zinc-500 dark:border-zinc-800 dark:text-zinc-400">
-            Para publicar, cargar un Excel o agregar mesas, entrá a la carrera.
-          </p>
+          <div className="flex flex-wrap items-center justify-between gap-3 border-t border-zinc-200 px-5 py-3 dark:border-zinc-800">
+            <p className="text-xs text-zinc-500 dark:text-zinc-400">
+              Para publicar, cargar un Excel o agregar mesas, entrá a la carrera.
+            </p>
+            {mesas.length > 0 && (
+              <Link href={`/mesas/vocalias?turno=${turno.id}`} className={botonSecundario}>
+                <Scale className="h-4 w-4" />
+                Vocalías
+              </Link>
+            )}
+          </div>
         </section>
       )}
       {carrera && (
@@ -252,6 +260,12 @@ export default async function Mesas({ searchParams }: { searchParams: Promise<Pa
               <Download className="h-4 w-4" />
               Descargar Excel
             </a>
+          )}
+          {mesas.length > 0 && (
+            <Link href={`/mesas/vocalias?turno=${turno.id}&carrera=${carrera.id}`} className={botonSecundario}>
+              <Scale className="h-4 w-4" />
+              Vocalías
+            </Link>
           )}
           {/* Hasta que se habiliten los envíos, solo para probarla. */}
           {mesas.length > 0 && (correo.habilitado || puedeCuentas(usuario)) && (
@@ -344,8 +358,8 @@ export default async function Mesas({ searchParams }: { searchParams: Promise<Pa
             , que ya trae las materias de la carrera, una vez por llamado. Si hay más de una comisión, copiá las filas.
           </li>
           <li>
-            Completá la fecha, la hora, el aula y la mesa examinadora. Si no ponés «Hasta», el examen dura una
-            hora. Lo que dejes sin fecha, hora ni aula no se carga.
+            Completá la fecha, la hora, el aula y la mesa examinadora. Si no ponés «Hasta», el examen dura{" "}
+            {enPalabras(carrera.examen_minutos)}. Lo que dejes sin fecha, hora ni aula no se carga.
           </li>
           <li>Subilo: antes de guardar, vas a ver qué se carga y qué hay que corregir.</li>
         </ol>
@@ -444,6 +458,10 @@ export default async function Mesas({ searchParams }: { searchParams: Promise<Pa
     </div>
   );
 }
+
+/** 30 → «media hora», 90 → «una hora y media», 45 → «45 minutos». */
+const enPalabras = (minutos: number) =>
+  ({ 30: "media hora", 60: "una hora", 90: "una hora y media", 120: "dos horas" })[minutos] ?? `${minutos} minutos`;
 
 function paraBuscar(m: Ocurrencia, turno: Turno, conCarrera: boolean): MesaBuscable {
   const anios = aniosDeClase(m);
