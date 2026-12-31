@@ -12,10 +12,13 @@ import { avisosDeCruces, cuantasMesas, nombreDeMesa, ordinal, paraCruzar, type A
 import { listarTurnos, publicacionesDe, turnoActual, type Turno } from "@/lib/turnos";
 import { momentoLegible } from "@/lib/registro";
 import { borrarMesas, guardarNotas, ocultarMesas, publicarMesas } from "./acciones";
+import type { MesaBuscable } from "@/lib/buscar-mesas";
 import { Aviso } from "@/components/Aviso";
+import { BuscadorDeMesas } from "@/components/BuscadorDeMesas";
 import { CargarMesas } from "@/components/CargarMesas";
 import { Contacto } from "@/components/Contacto";
 import { SelectQueEnvia } from "@/components/EnvioAutomatico";
+import { FilaDeMesa } from "@/components/FilaDeMesa";
 import { botonPeligro, botonPrimario, botonSecundario, campo, etiqueta, tarjeta } from "@/components/ui";
 
 export const metadata: Metadata = { title: "Exámenes" };
@@ -111,7 +114,7 @@ export default async function Mesas({ searchParams }: { searchParams: Promise<Pa
             coordinación las publica.
           </p>
         </div>
-        <form method="get" className="grid w-full gap-3 sm:w-auto sm:grid-cols-[15rem_15rem]">
+        <form id="f-mesas" method="get" className="grid w-full gap-3 sm:w-auto sm:grid-cols-[15rem_15rem]">
           <div>
             <label className={etiqueta} htmlFor="f-turno">Turno</label>
             <SelectQueEnvia id="f-turno" name="turno" key={`t${turno.id}`} defaultValue={turno.id} className={campo}>
@@ -134,6 +137,20 @@ export default async function Mesas({ searchParams }: { searchParams: Promise<Pa
         </form>
       </div>
 
+      <BuscadorDeMesas
+        turnoId={turno.id}
+        carrera={nombreCorto(carrera.nombre)}
+        llamados={turno.llamados.map((l) => ({ numero: l.numero, titulo: `${ordinal(l.numero)} llamado` }))}
+        mesas={mesas.map((m) => paraBuscar(m, turno))}
+        otras={carreras
+          .filter((c) => c.id !== carrera.id)
+          .map((c) => ({
+            id: c.id,
+            nombre: nombreCorto(c.nombre),
+            mesas: todas.filter((m) => m.area_id === c.id).map((m) => paraBuscar(m, turno)),
+          }))}
+        formulario="f-mesas"
+      >
       {/* ------------------------------------------------ Estado */}
       <section className={`${tarjeta} p-5`}>
         <div className="flex flex-wrap items-start justify-between gap-4">
@@ -346,7 +363,7 @@ export default async function Mesas({ searchParams }: { searchParams: Promise<Pa
             <ListaDeMesas
               key={l.id}
               titulo={`${ordinal(l.numero)} llamado`}
-              mesas={visibles.filter((m) => m.llamado_id === l.id)}
+              mesas={visibles.filter((m) => m.llamado_id === l.id).map((m) => paraBuscar(m, turno))}
               faltan={
                 anio || comision
                   ? []
@@ -376,8 +393,28 @@ export default async function Mesas({ searchParams }: { searchParams: Promise<Pa
           )}
         </>
       )}
+      </BuscadorDeMesas>
     </div>
   );
+}
+
+function paraBuscar(m: Ocurrencia, turno: Turno): MesaBuscable {
+  const anios = aniosDeClase(m);
+  return {
+    id: m.id,
+    asignacion_id: m.asignacion_id,
+    fecha: m.fecha,
+    hora_inicio: m.hora_inicio,
+    aula: m.aula,
+    nombre: nombreDeMesa({ ...m, comision: null }),
+    detalle: [anios.length > 0 && textoDeAnios(anios), m.comision && `com. ${m.comision}`].filter(Boolean).join(" · "),
+    integrantes: [m.docente, m.acompanantes].filter(Boolean).join("; "),
+    suspendida: m.estado === "cancelada",
+    llamado: turno.llamados.find((l) => l.id === m.llamado_id)?.numero ?? null,
+    anios,
+    comisiones: comisionesDe(m.comision),
+    otros: [m.observaciones, m.motivo].filter(Boolean).join(" "),
+  };
 }
 
 type Observacion = AvisoDeMesa & { asignacion_id: number; mesa: string };
@@ -422,7 +459,7 @@ function paraRevisar(mesas: Ocurrencia[], todas: Ocurrencia[], turno: Turno) {
   return salida;
 }
 
-function ListaDeMesas({ titulo, mesas, faltan }: { titulo: string; mesas: Ocurrencia[]; faltan: string[] }) {
+function ListaDeMesas({ titulo, mesas, faltan }: { titulo: string; mesas: MesaBuscable[]; faltan: string[] }) {
   return (
     <section className={tarjeta}>
       <h2 className="border-b border-zinc-200 px-5 py-3 text-sm font-semibold dark:border-zinc-800">
@@ -430,30 +467,9 @@ function ListaDeMesas({ titulo, mesas, faltan }: { titulo: string; mesas: Ocurre
       </h2>
       {mesas.length > 0 && (
         <ul className="divide-y divide-zinc-100 dark:divide-zinc-800">
-          {mesas.map((m) => {
-            const anios = aniosDeClase(m);
-            return (
-              <li key={m.id}>
-                <Link
-                  href={`/asignaciones/${m.asignacion_id}`}
-                  className="grid gap-x-4 gap-y-0.5 px-5 py-2.5 text-sm transition hover:bg-zinc-50 sm:grid-cols-[8.5rem_minmax(0,1fr)_9rem_minmax(0,15rem)] dark:hover:bg-zinc-800/50"
-                >
-                  <span className={`tabular-nums ${m.estado === "cancelada" ? "text-zinc-400 line-through" : ""}`}>
-                    <span className="font-medium">{fechaConDia(m.fecha)}</span> {m.hora_inicio}
-                  </span>
-                  <span>
-                    <span className="font-medium">{nombreDeMesa({ ...m, comision: null })}</span>
-                    <span className="text-zinc-500 dark:text-zinc-400">
-                      {anios.length > 0 && ` · ${textoDeAnios(anios)}`}
-                      {m.comision && ` · com. ${m.comision}`}
-                    </span>
-                  </span>
-                  <span className="text-zinc-600 dark:text-zinc-300">{m.aula}</span>
-                  <span className="text-zinc-500 dark:text-zinc-400">{[m.docente, m.acompanantes].filter(Boolean).join("; ")}</span>
-                </Link>
-              </li>
-            );
-          })}
+          {mesas.map((m) => (
+            <FilaDeMesa key={m.id} mesa={m} />
+          ))}
         </ul>
       )}
       {faltan.length > 0 && (
