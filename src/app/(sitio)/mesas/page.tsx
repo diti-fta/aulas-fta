@@ -1,19 +1,21 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { AlertTriangle, Clock, Download, Eye, EyeOff, Info, MailCheck, Plus, Scale, Send, Trash2, Users } from "lucide-react";
+import { AlertTriangle, CheckCheck, Clock, Download, Eye, EyeOff, Info, MailCheck, Plus, Scale, Send, Trash2, Users } from "lucide-react";
 import { usuarioActual } from "@/lib/auth";
+import { avisosVistos, paraRevisar, type Observacion } from "@/lib/avisos";
 import { areasPermitidas, puedeAulasYFeriados, puedeCuentas } from "@/lib/permisos";
 import { estadoCorreo } from "@/lib/correo";
 import { listarAreas, listarMaterias, mesasDeTurno, type Ocurrencia } from "@/lib/datos";
 import { aniosDeClase, comisionesDe, comisionesEn, nombreCorto, slugCarrera, textoDeAnios } from "@/lib/clases";
-import { fechaConDia, hoy, periodo } from "@/lib/fechas";
-import { avisosDeCruces, cuantasMesas, nombreDeMesa, ordinal, paraCruzar, type AvisoDeMesa } from "@/lib/mesas";
+import { hoy, periodo } from "@/lib/fechas";
+import { cuantasMesas, nombreDeMesa, ordinal, type TipoDeAviso } from "@/lib/mesas";
 import { listarTurnos, publicacionesDe, turnoActual, type Turno } from "@/lib/turnos";
 import { momentoLegible } from "@/lib/registro";
 import { borrarMesas, guardarNotas, ocultarMesas, publicarMesas } from "./acciones";
 import type { MesaBuscable } from "@/lib/buscar-mesas";
 import { Aviso } from "@/components/Aviso";
+import { BotonDeAviso } from "@/components/BotonDeAviso";
 import { BuscadorDeMesas } from "@/components/BuscadorDeMesas";
 import { CargarMesas } from "@/components/CargarMesas";
 import { Contacto } from "@/components/Contacto";
@@ -75,11 +77,12 @@ export default async function Mesas({ searchParams }: { searchParams: Promise<Pa
   /** NULL: todas las que maneja la cuenta. */
   const carrera =
     p.carrera === "todas" && carreras.length > 1 ? null : (carreras.find((c) => String(c.id) === p.carrera) ?? carreras[0]);
-  const [todas, publicaciones, materias, correo] = await Promise.all([
+  const [todas, publicaciones, materias, correo, vistos] = await Promise.all([
     mesasDeTurno(turno.id),
     publicacionesDe(turno.id),
     listarMaterias(true),
     estadoCorreo(),
+    avisosVistos(turno.id),
   ]);
   const mesasDe = (areaId: number) => todas.filter((m) => m.area_id === areaId);
   const mesas = carrera ? mesasDe(carrera.id) : todas.filter((m) => carreras.some((c) => c.id === m.area_id));
@@ -103,9 +106,10 @@ export default async function Mesas({ searchParams }: { searchParams: Promise<Pa
       <input type="hidden" name="volver" value={`/mesas?turno=${turno.id}&carrera=${carrera.id}`} />
     </>
   );
-  const observaciones = paraRevisar(mesas, todas, turno, !carrera);
-  const de = (tipo: AvisoDeMesa["tipo"]) => observaciones.filter((o) => o.tipo === tipo);
+  const observaciones = paraRevisar(mesas, todas, turno, { vistos, conCarrera: !carrera });
+  const de = (tipo: TipoDeAviso) => observaciones.filter((o) => o.tipo === tipo && !o.visto);
   const [aLaVez, cerca, datos, aulas] = [de("docente"), de("cerca"), de("dato"), de("aula")];
+  const dejados = observaciones.filter((o) => o.visto);
 
   return (
     <div className="space-y-6">
@@ -295,9 +299,10 @@ export default async function Mesas({ searchParams }: { searchParams: Promise<Pa
             Docentes citados en dos mesas a la misma hora ({aLaVez.length})
           </h2>
           <p className="mt-1 text-red-900 dark:text-red-200">
-            Figuran el mismo día y a la misma hora en dos aulas distintas. Conviene resolverlo antes de publicar.
+            Figuran el mismo día y a la misma hora en dos aulas distintas. Conviene resolverlo antes de publicar. Si ya lo
+            viste y va a quedar así, «Dejar así» saca el aviso.
           </p>
-          <Observaciones lista={aLaVez} />
+          <Observaciones lista={aLaVez} turnoId={turno.id} />
         </section>
       )}
       {cerca.length > 0 && (
@@ -310,7 +315,7 @@ export default async function Mesas({ searchParams }: { searchParams: Promise<Pa
             </span>
           </summary>
           <div className="border-t border-amber-300 px-5 pb-4 pt-1 dark:border-amber-800">
-            <Observaciones lista={cerca} />
+            <Observaciones lista={cerca} turnoId={turno.id} />
           </div>
         </details>
       )}
@@ -320,7 +325,7 @@ export default async function Mesas({ searchParams }: { searchParams: Promise<Pa
             <Info className="h-4 w-4 shrink-0" />
             Datos para revisar ({datos.length})
           </h2>
-          <Observaciones lista={datos} />
+          <Observaciones lista={datos} turnoId={turno.id} />
         </section>
       )}
       {aulas.length > 0 && (
@@ -333,7 +338,24 @@ export default async function Mesas({ searchParams }: { searchParams: Promise<Pa
             </span>
           </summary>
           <div className="border-t border-zinc-200 px-5 pb-4 pt-1 dark:border-zinc-800">
-            <Observaciones lista={aulas} />
+            <Observaciones lista={aulas} turnoId={turno.id} />
+          </div>
+        </details>
+      )}
+      {dejados.length > 0 && (
+        <details className={`${tarjeta} text-sm`}>
+          <summary className="flex cursor-pointer items-start gap-2 px-5 py-3">
+            <CheckCheck className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600 dark:text-emerald-400" />
+            <span>
+              <strong className="font-medium">Avisos que se dejaron así ({dejados.length})</strong>{" "}
+              <span className="text-zinc-500 dark:text-zinc-400">· ya se tuvieron en cuenta</span>
+            </span>
+          </summary>
+          <div className="border-t border-zinc-200 px-5 pb-4 pt-3 dark:border-zinc-800">
+            <p className="text-zinc-500 dark:text-zinc-400">
+              Vuelven a aparecer solos si cambia el día, la hora, el aula o los docentes de esas mesas.
+            </p>
+            <Observaciones lista={dejados} turnoId={turno.id} />
           </div>
         </details>
       )}
@@ -483,61 +505,37 @@ function paraBuscar(m: Ocurrencia, turno: Turno, conCarrera: boolean): MesaBusca
   };
 }
 
-/** `conOpciones`: es un problema que se puede resolver cambiando la hora, el aula o un vocal. */
-type Observacion = AvisoDeMesa & { asignacion_id: number; mesa: string; conOpciones: boolean };
-
-function Observaciones({ lista }: { lista: Observacion[] }) {
+function Observaciones({ lista, turnoId }: { lista: Observacion[]; turnoId: number }) {
   return (
     <ul className="mt-2 max-h-72 space-y-1.5 overflow-y-auto">
-      {lista.map((o, i) => (
-        <li key={i}>
+      {lista.map((o) => (
+        <li key={`${o.asignacion_id}|${o.pares[0].clave}`}>
           <Link href={`/asignaciones/${o.asignacion_id}`} className="font-medium underline underline-offset-2">
             {o.mesa}
           </Link>
-          <span className="block">
-            {o.texto}{" "}
-            {o.conOpciones && (
-              <Link href={`/mesas/opciones?mesa=${o.asignacion_id}`} className="whitespace-nowrap font-semibold underline underline-offset-2">
-                Ver opciones
-              </Link>
+          <div>
+            {o.texto}
+            {o.decidieron.length > 0 && ` ${o.decidieron.join(" y ")} ya decidió dejarlo así.`}
+            {o.visto && (
+              <span className="text-zinc-500 dark:text-zinc-400">
+                {" "}
+                Lo decidió {o.visto.usuario} el {momentoLegible(o.visto.ms)}.
+              </span>
+            )}{" "}
+            {o.conOpciones && !o.visto && (
+              <>
+                <Link href={`/mesas/opciones?mesa=${o.asignacion_id}`} className="whitespace-nowrap font-semibold underline underline-offset-2">
+                  Ver opciones
+                </Link>
+                {" · "}
+              </>
             )}
-          </span>
+            <BotonDeAviso turnoId={turnoId} claves={o.pares.map((p) => p.clave)} visto={o.visto !== null} mesa={o.mesa} />
+          </div>
         </li>
       ))}
     </ul>
   );
-}
-
-/** Lo que conviene mirar antes de publicar. No impide nada. */
-function paraRevisar(mesas: Ocurrencia[], todas: Ocurrencia[], turno: Turno, conCarrera: boolean) {
-  const activas = todas.filter((m) => m.estado === "activa").map(paraCruzar);
-  const salida: Observacion[] = [];
-  const hoyStr = hoy();
-  const llamados = new Map(turno.llamados.map((l) => [l.id, l]));
-  // De dos mesas de la lista alcanza con avisar una vez.
-  const enLista = new Set(mesas.map((m) => m.id));
-  const lasOtras = (m: Ocurrencia) => activas.filter((o) => !enLista.has(Number(o.id)) || m.id < Number(o.id));
-
-  for (const m of mesas) {
-    const agregar = (aviso: AvisoDeMesa) =>
-      salida.push({
-        ...aviso,
-        conOpciones: aviso.tipo !== "dato" && m.fecha >= hoyStr,
-        asignacion_id: m.asignacion_id,
-        mesa: `${nombreDeMesa(m)}${conCarrera ? `, de ${nombreCorto(m.area)}` : ""}, ${fechaConDia(m.fecha)} ${m.hora_inicio}`,
-      });
-    const anotar = (texto: string) => agregar({ tipo: "dato", texto });
-    const l = llamados.get(m.llamado_id ?? 0);
-    if (m.estado === "cancelada") {
-      anotar(`Está suspendida${m.motivo ? ` (${m.motivo})` : ""}.`);
-      continue;
-    }
-    if (l && (m.fecha < l.mesas_desde || m.fecha > l.mesas_hasta)) anotar(`La fecha está fuera de las del ${ordinal(l.numero)} llamado.`);
-    if (!m.docente) anotar("Falta quién preside la mesa.");
-    if (!m.publica && !m.publica_marcada) anotar("Está marcada como interna: no se va a publicar.");
-    avisosDeCruces(paraCruzar(m), lasOtras(m)).forEach(agregar);
-  }
-  return salida;
 }
 
 function ListaDeMesas({ titulo, mesas, faltan }: { titulo: string; mesas: MesaBuscable[]; faltan: string[] }) {

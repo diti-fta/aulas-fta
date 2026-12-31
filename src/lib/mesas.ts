@@ -274,6 +274,9 @@ export function mismaPersona(a: string, b: string): boolean {
 /** Lo que hace falta de una mesa para cruzarla con las demás. */
 export type MesaACruzar = {
   id: number | string;
+  /** Faltan en las de un Excel, que todavía no están cargadas. */
+  asignacion_id?: number;
+  area_id?: number;
   fecha: string;
   hora_inicio: string;
   hora_fin: string;
@@ -345,36 +348,73 @@ function agrupar<T>(lista: T[], clave: (x: T) => string): T[][] {
  * - «aula»: dos mesas distintas comparten el aula. Es habitual, solo se informa.
  */
 export type TipoDeAviso = "docente" | "cerca" | "dato" | "aula";
-export type AvisoDeMesa = { tipo: TipoDeAviso; texto: string };
+export type NotaDeMesa = { tipo: TipoDeAviso; texto: string };
 
-const dato = (texto: string): AvisoDeMesa => ({ tipo: "dato", texto });
+/**
+ * Una de las cosas que junta un aviso: esta mesa contra otra. `clave` dice de
+ * qué mesas es y cómo estaban, y es la misma mirada desde cualquiera de las
+ * dos. `grupo`, además, es el mismo para todas las que se toman juntas.
+ */
+export type ParDeAviso = { clave: string; grupo: string; con: { asignacion_id?: number; area_id?: number } | null };
+export type AvisoDeMesa = NotaDeMesa & { pares: ParDeAviso[] };
+
+const dato = (texto: string): NotaDeMesa => ({ tipo: "dato", texto });
+
+function parDe(que: string, a: MesaACruzar, b: MesaACruzar, datos: (m: MesaACruzar) => string, lugar?: (m: MesaACruzar) => string, comun = ""): ParDeAviso {
+  const dos = (f: (m: MesaACruzar) => string) => [f(a), f(b)].sort().join("|");
+  const clave = `${que}|${dos((m) => `${m.asignacion_id ?? m.id} ${datos(m)}`)}${comun}`;
+  return { clave, grupo: lugar ? `${que}|${dos(lugar)}` : clave, con: { asignacion_id: b.asignacion_id, area_id: b.area_id } };
+}
+
+const donde = (m: MesaACruzar) => `${m.fecha} ${m.hora_inicio} ${m.aula_id}`;
+const dondeYHasta = (m: MesaACruzar) => `${donde(m)} ${m.hora_fin}`;
+
+function parDeCruce(mesa: MesaACruzar, c: { persona: string; como: string; con: MesaACruzar }): ParDeAviso {
+  const quien = (m: MesaACruzar) => nombresDe(m === mesa ? c.persona : c.como).join(" ");
+  return parDe("cruce", mesa, c.con, (m) => `${dondeYHasta(m)} ${quien(m)}`, (m) => `${donde(m)} ${quien(m)}`);
+}
 
 /**
  * Lo que conviene mirar de una mesa contra las demás, un renglón por docente o
  * aula: en la misma mesa se suelen tomar varias materias juntas. Si un docente
  * está escrito de dos formas, se muestran las dos para que se vea si es quien
  * parece.
+ *
+ * `aparte`: lo que devuelva distinto no se junta en el mismo renglón.
  */
-export function avisosDeCruces(mesa: MesaACruzar, otras: MesaACruzar[]): AvisoDeMesa[] {
+export function avisosDeCruces(mesa: MesaACruzar, otras: MesaACruzar[], aparte: (par: ParDeAviso) => string = () => ""): AvisoDeMesa[] {
+  const conPar = <T,>(lista: T[], par: (x: T) => ParDeAviso) => lista.map((x) => ({ x, par: par(x) }));
   return [
-    ...agrupar(cruces(mesa, otras), (c) => `${c.persona}|${c.con.aula_id}|${c.con.hora_inicio}`).map(
-      ([c, ...mas]): AvisoDeMesa => {
+    ...agrupar(
+      conPar(cruces(mesa, otras), (c) => parDeCruce(mesa, c)),
+      ({ x: c, par }) => `${c.persona}|${c.con.aula_id}|${c.con.hora_inicio}|${aparte(par)}`
+    ).map(
+      (grupo): AvisoDeMesa => {
+        const [c, ...mas] = grupo.map((g) => g.x);
         const como = nombresDe(c.como).join(" ") === nombresDe(c.persona).join(" ") ? "" : ` (como «${c.como}»)`;
         return {
           tipo: c.con.hora_inicio === mesa.hora_inicio ? "docente" : "cerca",
           texto: `${c.persona} también figura${como} en ${c.con.aula} a las ${c.con.hora_inicio}: ${primeraYCuantas([c, ...mas].map((x) => x.con))}.`,
+          pares: grupo.map((g) => g.par),
         };
       }
     ),
-    ...agrupar(mesasAjenasEnElAula(mesa, otras), (o) => o.hora_inicio).map(
+    ...agrupar(
+      conPar(mesasAjenasEnElAula(mesa, otras), (o) => parDe("aula", mesa, o, dondeYHasta, donde)),
+      ({ x: o, par }) => `${o.hora_inicio}|${aparte(par)}`
+    ).map(
       (g): AvisoDeMesa => ({
         tipo: "aula",
-        texto: `Comparte ${g[0].aula} con una mesa sin docentes en común, a las ${g[0].hora_inicio}: ${primeraYCuantas(g)}.`,
+        texto: `Comparte ${g[0].x.aula} con una mesa sin docentes en común, a las ${g[0].x.hora_inicio}: ${primeraYCuantas(g.map(({ x }) => x))}.`,
+        pares: g.map(({ par }) => par),
       })
     ),
+    // Que la materia tenga dos mesas es lo mismo aunque una cambie de día.
     ...deLaMismaComision(mesa, otras).map(
-      ({ comisiones, con }) =>
-        dato(`La misma materia tiene otra mesa para la comisión ${comisiones.join(", ")} en este llamado: ${fechaConDia(con.fecha)}, ${con.hora_inicio}, ${con.aula}.`)
+      ({ comisiones, con }): AvisoDeMesa => ({
+        ...dato(`La misma materia tiene otra mesa para la comisión ${comisiones.join(", ")} en este llamado: ${fechaConDia(con.fecha)}, ${con.hora_inicio}, ${con.aula}.`),
+        pares: [parDe("comision", mesa, con, () => "", undefined, `|${[...comisiones].sort().join(",")}`)],
+      })
     ),
   ];
 }
@@ -414,7 +454,7 @@ export type MesaRevisada = {
    */
   estado: "nueva" | "repetida" | "distinta" | "error";
   /** Por qué no se carga, o qué conviene mirar aunque se cargue. */
-  notas: AvisoDeMesa[];
+  notas: NotaDeMesa[];
   llamadoId: number | null;
   numero: number | null;
   materiaId: number | null;
@@ -638,7 +678,7 @@ export function revisarMesas(filas: FilaCruda[], ctx: ContextoDeRevision): MesaR
     ])
   );
   const todas = [...ctx.mesas.filter((m) => m.estado === "activa").map(paraCruzar), ...cruzables.values()];
-  for (const [r, mesa] of cruzables) r.notas.push(...avisosDeCruces(mesa, todas));
+  for (const [r, mesa] of cruzables) r.notas.push(...avisosDeCruces(mesa, todas).map(({ tipo, texto }) => ({ tipo, texto })));
   return revisadas;
 }
 

@@ -1,8 +1,9 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { ArrowLeft, HelpCircle, UserPlus } from "lucide-react";
+import { ArrowLeft, CheckCheck, HelpCircle, UserPlus } from "lucide-react";
 import { usuarioActual } from "@/lib/auth";
+import { avisosVistos, claveDeVocales, vocalesVistos } from "@/lib/avisos";
 import { nombreCorto } from "@/lib/clases";
 import { estadoCorreo } from "@/lib/correo";
 import { listarAreas, mesasDeTurno } from "@/lib/datos";
@@ -10,8 +11,10 @@ import { listarDocentes, nombresEnMesas } from "@/lib/docentes";
 import { hoy } from "@/lib/fechas";
 import { cuantasMesas } from "@/lib/mesas";
 import { areasPermitidas, puedeArea, puedeCuentas } from "@/lib/permisos";
+import { momentoLegible } from "@/lib/registro";
 import { listarTurnos, turnoActual } from "@/lib/turnos";
-import { contarVocalias } from "@/lib/vocalias";
+import { contarVocalias, type MesaIncompleta } from "@/lib/vocalias";
+import { BotonDeAviso } from "@/components/BotonDeAviso";
 import { SelectQueEnvia } from "@/components/EnvioAutomatico";
 import { TablaDeVocalias } from "@/components/TablaDeVocalias";
 import { botonSecundario, campo, etiqueta, tarjeta } from "@/components/ui";
@@ -35,7 +38,7 @@ export default async function Vocalias({ searchParams }: { searchParams: Promise
   const turno = turnos.find((t) => String(t.id) === p.turno) ?? turnoActual(turnos, hoy());
   if (!turno || !areasPermitidas(usuario, areas).some((a) => a.tipo === "carrera" && a.activa)) redirect("/mesas");
 
-  const mesas = await mesasDeTurno(turno.id);
+  const [mesas, vistos] = await Promise.all([mesasDeTurno(turno.id), avisosVistos(turno.id)]);
   const carreras = areas
     .filter((a) => mesas.some((m) => m.area_id === a.id))
     .sort((a, b) => nombreCorto(a.nombre).localeCompare(nombreCorto(b.nombre), "es"));
@@ -48,7 +51,9 @@ export default async function Vocalias({ searchParams }: { searchParams: Promise
 
   const carrera = carreras.find((c) => String(c.id) === p.carrera) ?? null;
   const lista = cuentas.docentes.filter((d) => !carrera || d.carreras.some((c) => c.id === carrera.id));
-  const incompletas = cuentas.incompletas.filter((m) => !carrera || m.area_id === carrera.id);
+  const faltan = cuentas.incompletas.filter((m) => !carrera || m.area_id === carrera.id);
+  const incompletas = faltan.filter((m) => !vocalesVistos(m, vistos));
+  const dejadas = faltan.filter((m) => vocalesVistos(m, vistos));
   const dudosos = lista.filter((d) => d.aparte === "dudoso");
   const promedio = cuentas.promedio.toLocaleString("es-AR", { maximumFractionDigits: 1 });
   const hoyStr = hoy();
@@ -57,6 +62,46 @@ export default async function Vocalias({ searchParams }: { searchParams: Promise
   /** Dónde se aclara quién es: por ahora, solo la administración total. */
   const aclarar = (areaId: number) =>
     puedeArea(usuario, areaId) && (correo.habilitado || puedeCuentas(usuario)) ? `/mesas/propuesta?turno=${turno.id}&carrera=${areaId}` : null;
+
+  const Incompletas = ({ lista }: { lista: MesaIncompleta[] }) => (
+    <ul className="max-h-80 overflow-y-auto border-t border-zinc-200 py-1.5 dark:border-zinc-800">
+      {lista.map((m) => {
+        const visto = vocalesVistos(m, vistos);
+        const conOpciones = seCambia(m) && !visto;
+        return (
+          <li key={`${m.asignacion_id}-${m.fecha}`} className="flex items-start gap-3 px-5 transition hover:bg-zinc-50 dark:hover:bg-zinc-800/50">
+            <Link
+              href={conOpciones ? `/mesas/opciones?mesa=${m.asignacion_id}` : `/asignaciones/${m.asignacion_id}`}
+              className="grid min-w-0 flex-1 gap-x-3 py-1.5 sm:grid-cols-[8rem_minmax(0,1fr)_7rem_6rem]"
+            >
+              <span className="tabular-nums">{m.cuando}</span>
+              <span>
+                {m.nombre} <span className="text-zinc-500 dark:text-zinc-400">· {m.carrera}</span>
+                {visto && (
+                  <span className="block text-xs text-zinc-500 dark:text-zinc-400">
+                    Lo decidió {visto.usuario} el {momentoLegible(visto.ms)}
+                  </span>
+                )}
+              </span>
+              <span className="text-zinc-500 dark:text-zinc-400">{m.tiene === 0 ? "sin vocales" : `tiene ${m.tiene} de ${m.lleva}`}</span>
+              {conOpciones && <span className="font-medium text-emerald-700 dark:text-emerald-400">Ver opciones</span>}
+            </Link>
+            {puedeArea(usuario, m.area_id) && (
+              <div className="py-1.5">
+                <BotonDeAviso
+                  turnoId={turno.id}
+                  claves={[claveDeVocales(m)]}
+                  visto={visto !== null}
+                  mesa={`${m.nombre}, ${m.cuando}`}
+                  className="font-medium text-emerald-700 hover:underline dark:text-emerald-400"
+                />
+              </div>
+            )}
+          </li>
+        );
+      })}
+    </ul>
+  );
 
   return (
     <div className="space-y-6">
@@ -111,23 +156,19 @@ export default async function Vocalias({ searchParams }: { searchParams: Promise
                   <strong className="font-medium">Mesas a las que les faltan vocales ({incompletas.length})</strong>
                 </span>
               </summary>
-              <ul className="max-h-80 overflow-y-auto border-t border-zinc-200 py-1.5 dark:border-zinc-800">
-                {incompletas.map((m) => (
-                  <li key={`${m.asignacion_id}-${m.fecha}`}>
-                    <Link
-                      href={seCambia(m) ? `/mesas/opciones?mesa=${m.asignacion_id}` : `/asignaciones/${m.asignacion_id}`}
-                      className="grid gap-x-3 px-5 py-1.5 transition hover:bg-zinc-50 sm:grid-cols-[8rem_minmax(0,1fr)_7rem_6rem] dark:hover:bg-zinc-800/50"
-                    >
-                      <span className="tabular-nums">{m.cuando}</span>
-                      <span>
-                        {m.nombre} <span className="text-zinc-500 dark:text-zinc-400">· {m.carrera}</span>
-                      </span>
-                      <span className="text-zinc-500 dark:text-zinc-400">{m.tiene === 0 ? "sin vocales" : `tiene ${m.tiene} de ${m.lleva}`}</span>
-                      {seCambia(m) && <span className="font-medium text-emerald-700 dark:text-emerald-400">Ver opciones</span>}
-                    </Link>
-                  </li>
-                ))}
-              </ul>
+              <Incompletas lista={incompletas} />
+            </details>
+          )}
+
+          {dejadas.length > 0 && (
+            <details className={`${tarjeta} text-sm`}>
+              <summary className="flex cursor-pointer items-start gap-2 px-5 py-3">
+                <CheckCheck className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600 dark:text-emerald-400" />
+                <span>
+                  <strong className="font-medium">Mesas que se dejaron con menos vocales ({dejadas.length})</strong>
+                </span>
+              </summary>
+              <Incompletas lista={dejadas} />
             </details>
           )}
 

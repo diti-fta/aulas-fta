@@ -33,6 +33,10 @@ de 2025), cuyo export crudo quedó en `../anything/` como respaldo.
   poner de vocal y a qué hora mover la mesa (`src/lib/opciones.ts`). Mira las
   mesas de todas las carreras y las clases. De vocal solo sugiere a docentes de
   la misma carrera. La coordinación elige y confirma: nada cambia solo.
+- **Dejar así un aviso**: cualquier aviso de una mesa que ya se tuvo en cuenta
+  sale de la lista con «Dejar así», y vuelve solo si cambia el día, la hora, el
+  aula o los docentes (`src/lib/avisos.ts`). Queda anotado quién lo decidió y se
+  puede volver a mostrar. Entre dos carreras, cada una decide por la suya.
 - **Propuesta a los docentes** (`/mesas/propuesta`): cada docente recibe por
   correo sus mesas y las acepta o pide un cambio, sin tener cuenta en la app.
 - **Exámenes finales** (pública, `/examenes`): lo que publicó cada carrera, por

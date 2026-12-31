@@ -353,6 +353,9 @@ export function calcularOpciones(ctx: Contexto) {
     vocales,
     /** A cuántas de las mesas les falta un vocal. */
     incompletas: incompletas.length,
+    faltanVocales: incompletas.map((m) => ({ asignacion_id: m.asignacion_id, area_id: m.area_id, tiene: vocalesDe(m).length, lleva })),
+    /** Las del turno, de todas las carreras. */
+    mesas: ctx.mesas,
     sale,
     afectadas: afectadas as Ocurrencia[],
     conElCambio,

@@ -8,7 +8,7 @@
  * Al cambiar estas sentencias hay que subir SCHEMA_VERSION: si no, la
  * migración no llega a las bases que ya existen.
  */
-export const SCHEMA_VERSION = 13;
+export const SCHEMA_VERSION = 14;
 
 export const SCHEMA_STATEMENTS = [
   // Necesaria para que la base misma impida dos usos del mismo aula que se
@@ -520,6 +520,19 @@ export const SCHEMA_STATEMENTS = [
        UPDATE areas SET vocales = 2 WHERE nombre = 'TU en Gastronomía';
      END IF;
    END $$`,
+
+  // (versión 14) Los avisos de las mesas de examen que una carrera ya tuvo en
+  // cuenta y decidió dejar así. `clave` dice de qué mesas es y cómo estaban: si
+  // algo cambia, es otro aviso (src/lib/avisos.ts). Se van con la mesa.
+  `CREATE TABLE IF NOT EXISTS avisos_vistos (
+     clave         TEXT NOT NULL,
+     area_id       INTEGER NOT NULL REFERENCES areas(id) ON DELETE CASCADE,
+     asignacion_id INTEGER NOT NULL REFERENCES asignaciones(id) ON DELETE CASCADE,
+     con_id        INTEGER REFERENCES asignaciones(id) ON DELETE CASCADE,
+     usuario       TEXT NOT NULL,
+     momento       TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+     PRIMARY KEY (clave, area_id)
+   )`,
 
   // Las pocas materias que alcanzó a tener el prototipo. Cada carrera completa
   // su lista desde Administración → Materias.

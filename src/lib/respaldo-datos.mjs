@@ -24,6 +24,7 @@ const TABLAS = [
   { nombre: "docente_nombres", orden: "t.area_id, t.escrito" },
   { nombre: "propuestas", orden: "t.id" },
   { nombre: "propuesta_respuestas", orden: "t.id" },
+  { nombre: "avisos_vistos", orden: "t.clave, t.area_id" },
 ];
 
 /**
@@ -94,7 +95,7 @@ export function sentenciasRestaurar(copia, { completa = false, asignaciones = nu
   if (completa) {
     return [
       // Los turnos de examen y los docentes se vacían solo si la copia los trae.
-      `TRUNCATE propuesta_respuestas, propuestas, docente_nombres, ${t.docentes ? "docentes, " : ""}ocurrencias, asignaciones, ${t.turnos ? "turnos, llamados, " : ""}turno_areas, registro, usuario_areas, usuarios, materias, feriados, areas, aulas`,
+      `TRUNCATE avisos_vistos, propuesta_respuestas, propuestas, docente_nombres, ${t.docentes ? "docentes, " : ""}ocurrencias, asignaciones, ${t.turnos ? "turnos, llamados, " : ""}turno_areas, registro, usuario_areas, usuarios, materias, feriados, areas, aulas`,
       insertar("app_config", t.app_config, {
         alFinal: "ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value",
       }),

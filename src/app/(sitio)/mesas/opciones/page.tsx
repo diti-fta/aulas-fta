@@ -3,6 +3,7 @@ import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { AlertTriangle, CalendarClock, CheckCircle2, Clock, MoveRight, UserPlus, Users } from "lucide-react";
 import { usuarioActual } from "@/lib/auth";
+import { avisosVistos, claveDeVocales, paraRevisar, vocalesVistos, type Observacion, type Vistos } from "@/lib/avisos";
 import { nombreCorto } from "@/lib/clases";
 import type { Ocurrencia } from "@/lib/datos";
 import { capitalizar, fechaLarga } from "@/lib/fechas";
@@ -10,8 +11,10 @@ import { conAviso } from "@/lib/formularios";
 import { cuantasMesas, nombreDeMesa } from "@/lib/mesas";
 import { estadoDe, horarioOfrecido, mesaPorAsignacion, opcionesDeMesa, type Cruce, type Dia, type Opciones, type VocalPosible } from "@/lib/opciones";
 import { puedeArea, type Usuario } from "@/lib/permisos";
+import { momentoLegible } from "@/lib/registro";
 import { publicacionesDe } from "@/lib/turnos";
 import { Aviso } from "@/components/Aviso";
+import { BotonDeAviso } from "@/components/BotonDeAviso";
 import { Reparto } from "@/components/Reparto";
 import { Volver } from "@/components/Volver";
 import { botonChico, botonPrimario, botonSecundario, campo, etiqueta, tarjeta } from "@/components/ui";
@@ -58,6 +61,7 @@ export default async function OpcionesDeUnaMesa({ searchParams }: { searchParams
     );
   }
 
+  const vistos = await avisosVistos(o.turno.id);
   const publicada = !o.turno.especial && mesa.publica_marcada && Boolean((await publicacionesDe(o.turno.id)).get(mesa.area_id)?.publicado_ms);
   /** La misma página con algo elegido. Lo que no se nombra se conserva. */
   const enlace = (cambios: Params = {}, ancla = "") => {
@@ -133,7 +137,8 @@ export default async function OpcionesDeUnaMesa({ searchParams }: { searchParams
         )}
       </section>
 
-      <Cruces o={o} usuario={usuario} enlace={enlace} />
+      <Cruces o={o} usuario={usuario} enlace={enlace} vistos={vistos} />
+      <FaltanVocales o={o} vistos={vistos} />
 
       {perdida && (
         <p role="alert" className="rounded-xl border border-amber-300 bg-amber-50 px-5 py-3 text-sm text-amber-950 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-100">
@@ -295,15 +300,26 @@ function Botones({ cancelar }: { cancelar: string }) {
 }
 
 /** Los que a esa hora figuran en otra aula, y qué se puede hacer desde el otro lado. */
-function Cruces({ o, usuario, enlace }: { o: Opciones; usuario: Usuario; enlace: Enlace }) {
+function Cruces({ o, usuario, enlace, vistos }: { o: Opciones; usuario: Usuario; enlace: Enlace; vistos: Vistos }) {
   if (o.cruces.length === 0) {
     return (
       <p className="flex items-start gap-2 text-sm text-zinc-600 dark:text-zinc-300">
         <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600 dark:text-emerald-400" />
-        {o.incompletas > 0 ? "Nadie de la mesa está citado en otra aula a esa hora, pero le falta un vocal." : "Nadie de la mesa está citado en otra aula a esa hora."}
+        Nadie de la mesa está citado en otra aula a esa hora.
       </p>
     );
   }
+  // Los mismos avisos que en Exámenes, para poder dejarlos así también desde acá.
+  const avisos = paraRevisar(o.tanda, o.mesas, o.turno, { vistos }).filter((a) => a.tipo === "docente" || a.tipo === "cerca");
+  const pendientes = avisos.filter((a) => !a.visto);
+  const dejados = avisos.filter((a) => a.visto);
+  const conCuales = (lista: Observacion[]) => new Set(lista.flatMap((a) => a.pares.map((p) => p.con?.asignacion_id)));
+  const [enPendientes, enDejados] = [conCuales(pendientes), conCuales(dejados)];
+  const seDejo = (c: Cruce) => enDejados.has(c.con.asignacion_id) && !enPendientes.has(c.con.asignacion_id);
+  const quedoAsi = o.cruces.every(seDejo) ? dejados[0].visto : null;
+  const boton = (lista: Observacion[], visto: boolean) => (
+    <BotonDeAviso turnoId={o.turno.id} claves={lista.flatMap((a) => a.pares.map((p) => p.clave))} visto={visto} mesa={nombreDeMesa(o.mesa)} className={chico} />
+  );
   // Un renglón por persona y lugar: en la misma mesa se suelen tomar varias materias.
   const grupos = new Map<string, Cruce[]>();
   for (const c of o.cruces) {
@@ -314,16 +330,23 @@ function Cruces({ o, usuario, enlace }: { o: Opciones; usuario: Usuario; enlace:
   return (
     <section
       className={`rounded-xl px-5 py-4 text-sm ${
-        grave
-          ? "border-2 border-red-400 bg-red-50 text-red-950 dark:border-red-700 dark:bg-red-950/40 dark:text-red-100"
-          : "border border-amber-300 bg-amber-50 text-amber-950 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-100"
+        quedoAsi
+          ? "border border-zinc-200 bg-white shadow-sm dark:border-zinc-800 dark:bg-zinc-900"
+          : grave
+            ? "border-2 border-red-400 bg-red-50 text-red-950 dark:border-red-700 dark:bg-red-950/40 dark:text-red-100"
+            : "border border-amber-300 bg-amber-50 text-amber-950 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-100"
       }`}
     >
       <h2 className="flex items-center gap-2 font-semibold">
         {grave ? <AlertTriangle className="h-4 w-4 shrink-0" /> : <Clock className="h-4 w-4 shrink-0" />}
         {grave ? "Hay alguien citado en dos aulas a la misma hora" : "Hay alguien con mesas que se pisan en parte"}
       </h2>
-      {grave && o.cruces.some((c) => c.mismaHora && presideAlguna(o, c)) && (
+      {quedoAsi && (
+        <p className="mt-1 text-zinc-600 dark:text-zinc-300">
+          Se decidió dejarlo así: {quedoAsi.usuario}, el {momentoLegible(quedoAsi.ms)}. No aparece entre los avisos.
+        </p>
+      )}
+      {!quedoAsi && grave && o.cruces.some((c) => c.mismaHora && presideAlguna(o, c)) && (
         <p className="mt-1">Como preside, no alcanza con cambiar el vocal: hay que mover una de las dos.</p>
       )}
       <ul className="mt-2 space-y-2">
@@ -335,6 +358,7 @@ function Cruces({ o, usuario, enlace }: { o: Opciones; usuario: Usuario; enlace:
             ]}{" "}
             y también figura en {con.aula} a las {con.hora_inicio}: {nombreDeMesa(con)}
             {mas.length > 0 && `, y ${cuantasMesas(mas.length)} más`}, de {nombreCorto(con.area)}.{" "}
+            {!quedoAsi && seDejo({ persona, con, mismaHora }) && "Este ya se decidió dejarlo así. "}
             {!con.examen ? null : puedeArea(usuario, con.area_id) ? (
               <Link href={`/mesas/opciones?mesa=${con.asignacion_id}`} className="font-medium underline underline-offset-2">
                 Ver opciones de la otra
@@ -357,7 +381,43 @@ function Cruces({ o, usuario, enlace }: { o: Opciones; usuario: Usuario; enlace:
           </Link>
         </p>
       ))}
+      {quedoAsi ? (
+        <div className="mt-3">{boton(dejados, true)}</div>
+      ) : (
+        pendientes.length > 0 && (
+          <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-2 border-t border-current/20 pt-3">
+            <span>
+              ¿Va a quedar así igual? {pendientes.length > 1 ? "Saca estos avisos, y vuelven solos" : "Saca el aviso, y vuelve solo"} si
+              cambia algo de estas mesas.
+            </span>
+            {boton(pendientes, false)}
+          </div>
+        )
+      )}
     </section>
+  );
+}
+
+function FaltanVocales({ o, vistos }: { o: Opciones; vistos: Vistos }) {
+  if (o.faltanVocales.length === 0) return null;
+  const decididas = o.faltanVocales.map((m) => vocalesVistos(m, vistos));
+  const quedoAsi = decididas.every(Boolean) ? decididas[0] : null;
+  return (
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-2 text-sm text-zinc-600 dark:text-zinc-300">
+      <span className="flex items-start gap-2">
+        <UserPlus className={`mt-0.5 h-4 w-4 shrink-0 ${quedoAsi ? "text-zinc-500" : "text-amber-600 dark:text-amber-400"}`} />
+        {quedoAsi
+          ? `A la mesa le falta un vocal, y se decidió dejarla así: ${quedoAsi.usuario}, el ${momentoLegible(quedoAsi.ms)}.`
+          : "A la mesa le falta un vocal."}
+      </span>
+      <BotonDeAviso
+        turnoId={o.turno.id}
+        claves={o.faltanVocales.map(claveDeVocales)}
+        visto={quedoAsi !== null}
+        mesa={nombreDeMesa(o.mesa)}
+        className={chico}
+      />
+    </div>
   );
 }
 
