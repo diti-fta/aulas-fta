@@ -318,7 +318,7 @@ function Cruces({ o, usuario, enlace, vistos }: { o: Opciones; usuario: Usuario;
   const seDejo = (c: Cruce) => enDejados.has(c.con.asignacion_id) && !enPendientes.has(c.con.asignacion_id);
   const quedoAsi = o.cruces.every(seDejo) ? dejados[0].visto : null;
   const boton = (lista: Observacion[], visto: boolean) => (
-    <BotonDeAviso turnoId={o.turno.id} claves={lista.flatMap((a) => a.pares.map((p) => p.clave))} visto={visto} mesa={nombreDeMesa(o.mesa)} className={chico} />
+    <BotonDeAviso turnoId={o.turno.id} claves={lista.flatMap((a) => a.pares.map((p) => p.clave))} visto={visto} mesa={nombreDeMesa(o.mesa)} />
   );
   // Un renglón por persona y lugar: en la misma mesa se suelen tomar varias materias.
   const grupos = new Map<string, Cruce[]>();
@@ -370,7 +370,7 @@ function Cruces({ o, usuario, enlace, vistos }: { o: Opciones; usuario: Usuario;
         ))}
       </ul>
       {o.juntar.map((j) => (
-        <p key={j.aula.id} className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-2 border-t border-current/20 pt-3">
+        <p key={j.aula.id} className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-2 border-t border-zinc-500/30 pt-3">
           <span>Son de la misma carrera: también se pueden tomar juntas, en {j.aula.nombre}.</span>
           <Link
             href={enlace({ fecha: o.mesa.fecha, hora: o.mesa.hora_inicio, aula: String(j.aula.id) }, "#confirmar")}
@@ -385,7 +385,7 @@ function Cruces({ o, usuario, enlace, vistos }: { o: Opciones; usuario: Usuario;
         <div className="mt-3">{boton(dejados, true)}</div>
       ) : (
         pendientes.length > 0 && (
-          <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-2 border-t border-current/20 pt-3">
+          <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-2 border-t border-zinc-500/30 pt-3">
             <span>
               ¿Va a quedar así igual? {pendientes.length > 1 ? "Saca estos avisos, y vuelven solos" : "Saca el aviso, y vuelve solo"} si
               cambia algo de estas mesas.
@@ -415,7 +415,6 @@ function FaltanVocales({ o, vistos }: { o: Opciones; vistos: Vistos }) {
         claves={o.faltanVocales.map(claveDeVocales)}
         visto={quedoAsi !== null}
         mesa={nombreDeMesa(o.mesa)}
-        className={chico}
       />
     </div>
   );

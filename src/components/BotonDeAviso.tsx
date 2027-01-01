@@ -1,7 +1,9 @@
 "use client";
 
 import { useActionState } from "react";
+import { CheckCheck, Undo2 } from "lucide-react";
 import { dejarAsi, volverAMostrar, type ResultadoAviso } from "@/app/(sitio)/mesas/avisos";
+import { botonDejarAsi, botonVolverAMostrar } from "@/components/ui";
 
 /**
  * «Dejar así» en un aviso, o «Volver a mostrar» en uno que se dejó así. Se
@@ -12,17 +14,16 @@ export function BotonDeAviso({
   claves,
   visto = false,
   mesa,
-  className = "font-semibold underline underline-offset-2",
 }: {
   turnoId: number;
   claves: string[];
   visto?: boolean;
   /** Para quien no ve la pantalla: de qué mesa es. */
   mesa: string;
-  className?: string;
 }) {
   const [resultado, accion, enviando] = useActionState<ResultadoAviso, FormData>(visto ? volverAMostrar : dejarAsi, null);
   const texto = visto ? "Volver a mostrar" : "Dejar así";
+  const Icono = visto ? Undo2 : CheckCheck;
   return (
     <form action={accion} className="inline">
       <input type="hidden" name="turno_id" value={turnoId} />
@@ -34,8 +35,9 @@ export function BotonDeAviso({
         disabled={enviando}
         aria-label={`${texto}: ${mesa}`}
         title={visto ? undefined : "Saca este aviso. Vuelve solo si cambia algo de estas mesas."}
-        className={`whitespace-nowrap disabled:opacity-60 ${className}`}
+        className={visto ? botonVolverAMostrar : botonDejarAsi}
       >
+        <Icono className="h-3.5 w-3.5" aria-hidden />
         {enviando ? "Guardando…" : texto}
       </button>
       {resultado && (

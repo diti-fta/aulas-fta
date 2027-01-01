@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { ArrowLeft, CheckCheck, HelpCircle, UserPlus } from "lucide-react";
+import { ArrowLeft, CheckCheck, HelpCircle, Lightbulb, UserPlus } from "lucide-react";
 import { usuarioActual } from "@/lib/auth";
 import { avisosVistos, claveDeVocales, vocalesVistos } from "@/lib/avisos";
 import { nombreCorto } from "@/lib/clases";
@@ -17,7 +17,7 @@ import { contarVocalias, type MesaIncompleta } from "@/lib/vocalias";
 import { BotonDeAviso } from "@/components/BotonDeAviso";
 import { SelectQueEnvia } from "@/components/EnvioAutomatico";
 import { TablaDeVocalias } from "@/components/TablaDeVocalias";
-import { botonSecundario, campo, etiqueta, tarjeta } from "@/components/ui";
+import { botonSecundario, botonVerOpciones, campo, etiqueta, tarjeta } from "@/components/ui";
 
 export const metadata: Metadata = { title: "Vocalías" };
 export const dynamic = "force-dynamic";
@@ -69,10 +69,10 @@ export default async function Vocalias({ searchParams }: { searchParams: Promise
         const visto = vocalesVistos(m, vistos);
         const conOpciones = seCambia(m) && !visto;
         return (
-          <li key={`${m.asignacion_id}-${m.fecha}`} className="flex items-start gap-3 px-5 transition hover:bg-zinc-50 dark:hover:bg-zinc-800/50">
+          <li key={`${m.asignacion_id}-${m.fecha}`} className="gap-3 px-5 py-1.5 transition hover:bg-zinc-50 lg:flex lg:items-center dark:hover:bg-zinc-800/50">
             <Link
-              href={conOpciones ? `/mesas/opciones?mesa=${m.asignacion_id}` : `/asignaciones/${m.asignacion_id}`}
-              className="grid min-w-0 flex-1 gap-x-3 py-1.5 sm:grid-cols-[8rem_minmax(0,1fr)_7rem_6rem]"
+              href={`/asignaciones/${m.asignacion_id}`}
+              className="grid min-w-0 flex-1 gap-x-3 sm:grid-cols-[8rem_minmax(0,1fr)_7rem]"
             >
               <span className="tabular-nums">{m.cuando}</span>
               <span>
@@ -84,17 +84,16 @@ export default async function Vocalias({ searchParams }: { searchParams: Promise
                 )}
               </span>
               <span className="text-zinc-500 dark:text-zinc-400">{m.tiene === 0 ? "sin vocales" : `tiene ${m.tiene} de ${m.lleva}`}</span>
-              {conOpciones && <span className="font-medium text-emerald-700 dark:text-emerald-400">Ver opciones</span>}
             </Link>
             {puedeArea(usuario, m.area_id) && (
-              <div className="py-1.5">
-                <BotonDeAviso
-                  turnoId={turno.id}
-                  claves={[claveDeVocales(m)]}
-                  visto={visto !== null}
-                  mesa={`${m.nombre}, ${m.cuando}`}
-                  className="font-medium text-emerald-700 hover:underline dark:text-emerald-400"
-                />
+              <div className="mt-1.5 flex flex-wrap gap-2 lg:mt-0 lg:w-60 lg:justify-end">
+                {conOpciones && (
+                  <Link href={`/mesas/opciones?mesa=${m.asignacion_id}`} className={botonVerOpciones}>
+                    <Lightbulb className="h-3.5 w-3.5" aria-hidden />
+                    Ver opciones
+                  </Link>
+                )}
+                <BotonDeAviso turnoId={turno.id} claves={[claveDeVocales(m)]} visto={visto !== null} mesa={`${m.nombre}, ${m.cuando}`} />
               </div>
             )}
           </li>

@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { AlertTriangle, CheckCheck, Clock, Download, Eye, EyeOff, Info, MailCheck, Plus, Scale, Send, Trash2, Users } from "lucide-react";
+import { AlertTriangle, CheckCheck, Clock, Download, Eye, EyeOff, Info, Lightbulb, MailCheck, Plus, Scale, Send, Trash2, Users } from "lucide-react";
 import { usuarioActual } from "@/lib/auth";
 import { avisosVistos, paraRevisar, type Observacion } from "@/lib/avisos";
 import { areasPermitidas, puedeAulasYFeriados, puedeCuentas } from "@/lib/permisos";
@@ -21,7 +21,7 @@ import { CargarMesas } from "@/components/CargarMesas";
 import { Contacto } from "@/components/Contacto";
 import { SelectQueEnvia } from "@/components/EnvioAutomatico";
 import { FilaDeMesa } from "@/components/FilaDeMesa";
-import { botonPeligro, botonPrimario, botonSecundario, campo, etiqueta, tarjeta } from "@/components/ui";
+import { botonPeligro, botonPrimario, botonSecundario, botonVerOpciones, campo, etiqueta, tarjeta } from "@/components/ui";
 
 export const metadata: Metadata = { title: "Exámenes" };
 export const dynamic = "force-dynamic";
@@ -299,8 +299,8 @@ export default async function Mesas({ searchParams }: { searchParams: Promise<Pa
             Docentes citados en dos mesas a la misma hora ({aLaVez.length})
           </h2>
           <p className="mt-1 text-red-900 dark:text-red-200">
-            Figuran el mismo día y a la misma hora en dos aulas distintas. Conviene resolverlo antes de publicar. Si ya lo
-            viste y va a quedar así, «Dejar así» saca el aviso.
+            Figuran el mismo día y a la misma hora en dos aulas distintas. Se decide caso por caso: «Ver opciones» ayuda a
+            resolverlo antes de publicar, y «Dejar así» saca ese aviso si la mesa va a quedar como está.
           </p>
           <Observaciones lista={aLaVez} turnoId={turno.id} />
         </section>
@@ -507,13 +507,14 @@ function paraBuscar(m: Ocurrencia, turno: Turno, conCarrera: boolean): MesaBusca
 
 function Observaciones({ lista, turnoId }: { lista: Observacion[]; turnoId: number }) {
   return (
-    <ul className="mt-2 max-h-72 space-y-1.5 overflow-y-auto">
+    <ul className="mt-2 max-h-96 divide-y divide-zinc-500/25 overflow-y-auto pr-3">
       {lista.map((o) => (
-        <li key={`${o.asignacion_id}|${o.pares[0].clave}`}>
-          <Link href={`/asignaciones/${o.asignacion_id}`} className="font-medium underline underline-offset-2">
-            {o.mesa}
-          </Link>
-          <div>
+        <li key={`${o.asignacion_id}|${o.pares[0].clave}`} className="gap-4 py-2.5 sm:flex sm:items-center sm:justify-between">
+          <div className="min-w-0">
+            <Link href={`/asignaciones/${o.asignacion_id}`} className="font-medium underline underline-offset-2">
+              {o.mesa}
+            </Link>
+            <br />
             {o.texto}
             {o.decidieron.length > 0 && ` ${o.decidieron.join(" y ")} ya decidió dejarlo así.`}
             {o.visto && (
@@ -521,14 +522,14 @@ function Observaciones({ lista, turnoId }: { lista: Observacion[]; turnoId: numb
                 {" "}
                 Lo decidió {o.visto.usuario} el {momentoLegible(o.visto.ms)}.
               </span>
-            )}{" "}
+            )}
+          </div>
+          <div className="mt-2 flex shrink-0 flex-wrap gap-2 sm:mt-0">
             {o.conOpciones && !o.visto && (
-              <>
-                <Link href={`/mesas/opciones?mesa=${o.asignacion_id}`} className="whitespace-nowrap font-semibold underline underline-offset-2">
-                  Ver opciones
-                </Link>
-                {" · "}
-              </>
+              <Link href={`/mesas/opciones?mesa=${o.asignacion_id}`} className={botonVerOpciones}>
+                <Lightbulb className="h-3.5 w-3.5" aria-hidden />
+                Ver opciones
+              </Link>
             )}
             <BotonDeAviso turnoId={turnoId} claves={o.pares.map((p) => p.clave)} visto={o.visto !== null} mesa={o.mesa} />
           </div>

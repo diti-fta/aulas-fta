@@ -18,6 +18,12 @@ export const botonPeligro = `${boton} bg-red-600 text-white hover:bg-red-700`;
 export const botonChico =
   "inline-flex items-center gap-1 rounded-md px-2.5 py-1 text-xs font-medium transition";
 
+/** Los dos caminos de un aviso, con colores bien distintos: resolverlo o dejarlo así. */
+const deAviso = `${botonChico} gap-1.5 whitespace-nowrap border py-1.5 disabled:opacity-60`;
+export const botonVerOpciones = `${deAviso} border-emerald-700 bg-emerald-700 text-white hover:bg-emerald-800 dark:hover:bg-emerald-600`;
+export const botonDejarAsi = `${deAviso} border-sky-600 bg-white text-sky-800 hover:bg-sky-100 dark:border-sky-500 dark:bg-sky-950 dark:text-sky-200 dark:hover:bg-sky-900`;
+export const botonVolverAMostrar = `${deAviso} border-zinc-300 bg-white text-zinc-800 hover:bg-zinc-100 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100 dark:hover:bg-zinc-800`;
+
 export const tarjeta =
   "rounded-xl border border-zinc-200 bg-white shadow-sm dark:border-zinc-800 dark:bg-zinc-900";
 
