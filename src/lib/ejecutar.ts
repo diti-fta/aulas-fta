@@ -1,6 +1,6 @@
 import { redirect } from "next/navigation";
 import { exigirUsuario } from "@/lib/auth";
-import { avisarCambio } from "@/lib/cache";
+import { avisarCambio, avisarSiFallo } from "@/lib/cache";
 import { conAviso, mensajeDeError, rutaSegura } from "@/lib/formularios";
 import type { Usuario } from "@/lib/permisos";
 import { ensureSchema } from "@/lib/schema";
@@ -37,6 +37,7 @@ export async function ejecutar(
           : conAviso(salida.destino ?? volver, salida.mensaje, "ok");
     avisarCambio();
   } catch (error) {
+    avisarSiFallo(error);
     destino = conAviso(volver, mensajeDeError(error), "error");
   }
   redirect(destino);

@@ -1,6 +1,6 @@
 "use server";
 
-import { avisarCambio } from "@/lib/cache";
+import { avisarCambio, avisarSiFallo } from "@/lib/cache";
 import { redirect } from "next/navigation";
 import { sql, transaccion, esSuperposicion, type Consulta } from "@/lib/db";
 import { ensureSchema } from "@/lib/schema";
@@ -373,6 +373,7 @@ export async function crearAsignacion(
       detalles: salteadas.length > 0 ? ["No se cargaron por feriado:", ...salteadas] : undefined,
     };
   } catch (error) {
+    avisarSiFallo(error);
     return { ok: false, envio, mensaje: mensajeDeError(error) };
   }
 }

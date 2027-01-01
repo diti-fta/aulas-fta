@@ -162,6 +162,19 @@ node scripts/restaurar.mjs copia.json.gz --asignaciones=12,15 > restaurar.sql
 Sin `--asignaciones` vuelve todo lo que falte (también lo borrado adrede); con
 `--completa` vacía la base y la deja como estaba en la copia.
 
+Después de recuperar hay que guardar cualquier cosa desde la app: los estudiantes
+y la pantalla siguen viendo lo guardado en caché hasta que algo cambie.
+
+## Cuota gratuita y caché
+
+Neon se apaga sola a los 5 minutos sin uso y el plan gratuito da 100 horas de
+cómputo por mes. Para que las visitas no la tengan siempre prendida, `/clases`,
+`/examenes` y `/pantalla` leen de la caché de Next (`src/lib/consulta.ts`), que
+se vacía con cada cambio guardado desde la app (`src/lib/cache.ts`). Una acción
+nueva que escriba en la base tiene que pasar por `ejecutar` o llamar a
+`avisarCambio`. Vercel cuenta lo que se lee de la caché de a 8 KB, un millón de
+lecturas por mes entre todos los proyectos de la cuenta.
+
 ## Dentro del aula de E-ducativa
 
 La app se puede usar adentro del aula, en un iframe. En el aula, agregar un

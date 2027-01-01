@@ -1,6 +1,6 @@
 "use server";
 
-import { avisarCambio } from "@/lib/cache";
+import { avisarCambio, avisarSiFallo } from "@/lib/cache";
 import { redirect } from "next/navigation";
 import { codigoError, sql, transaccion } from "@/lib/db";
 import { ensureSchema } from "@/lib/schema";
@@ -44,6 +44,7 @@ async function ejecutar(
     destino = conAviso(volver, await fn(u), "ok");
     avisarCambio();
   } catch (error) {
+    avisarSiFallo(error);
     destino = conAviso(volver, mensajeDeError(error), "error");
   }
   redirect(destino);

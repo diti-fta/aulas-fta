@@ -55,7 +55,7 @@ export async function listarTurnos(): Promise<Turno[]> {
   return [...turnos.values()];
 }
 
-export const ultimaFecha = (t: Turno) => t.llamados[t.llamados.length - 1].mesas_hasta;
+export const ultimaFecha = (t: Pick<Turno, "llamados">) => t.llamados[t.llamados.length - 1].mesas_hasta;
 
 /** El turno que toca: el que está en curso, el próximo o, si no hay más, el último. */
 export function turnoActual(turnos: Turno[], hoy: string): Turno | null {

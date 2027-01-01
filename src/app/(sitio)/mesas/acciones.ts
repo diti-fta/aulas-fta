@@ -1,6 +1,6 @@
 "use server";
 
-import { avisarCambio } from "@/lib/cache";
+import { avisarCambio, avisarSiFallo } from "@/lib/cache";
 import { esSuperposicion, sql, transaccion, type Consulta } from "@/lib/db";
 import { ensureSchema } from "@/lib/schema";
 import { exigir, exigirUsuario } from "@/lib/auth";
@@ -217,6 +217,7 @@ export async function importarMesas(_prev: ResultadoCarga, fd: FormData): Promis
         .join(" "),
     };
   } catch (error) {
+    avisarSiFallo(error);
     if (error instanceof ErrorPlanilla) {
       return fallo("Ese archivo no es un Excel (.xlsx). Si lo tenés en otro formato o en Google Sheets, guardalo o descargalo como .xlsx.");
     }

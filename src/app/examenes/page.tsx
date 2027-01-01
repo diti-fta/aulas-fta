@@ -5,11 +5,12 @@ import { redirect } from "next/navigation";
 import { CalendarCheck2, ChevronRight, Info, MapPin, Users } from "lucide-react";
 import { usuarioActual } from "@/lib/auth";
 import { puedeArea } from "@/lib/permisos";
-import { listarAreas, mesasDeTurno, type Ocurrencia } from "@/lib/datos";
+import { baseDeConsulta, mesasPublicas, type MesaPublica, type TurnoPublico } from "@/lib/consulta";
+import { mesasDeTurno } from "@/lib/datos";
 import { capitalizar, diaYMes, fechaConDia, fechaCorta, fechaLarga, hoy, periodo } from "@/lib/fechas";
 import { COOKIE_FILTROS, aniosDeClase, comisionesDe, comisionesEn, comisionesPrincipales, filtroDeComision, nombreCorto, slugCarrera, textoDeAnios } from "@/lib/clases";
 import { nombreDeMesa, ordinal } from "@/lib/mesas";
-import { listarTurnos, publicacionesDe, ultimaFecha, type Llamado, type Turno } from "@/lib/turnos";
+import { publicacionesDe, ultimaFecha, type Llamado } from "@/lib/turnos";
 import { NOMBRE } from "@/lib/marca";
 import { EncabezadoPublico } from "@/components/EncabezadoPublico";
 import { BotonCompartir, BotonImprimir, FormularioConsulta, RecordarFiltros } from "@/components/Clases";
@@ -48,42 +49,32 @@ export default async function Examenes({ searchParams }: { searchParams: Promise
     if (guardada && guardada !== "todas") redirect(enlace({ carrera: guardada, anio: anioGuardado }));
   }
 
-  const [areas, turnos, usuario] = await Promise.all([listarAreas(true), listarTurnos(), usuarioActual()]);
-  const carreras = areas
-    .filter((a) => a.tipo === "carrera")
-    .sort((a, b) => nombreCorto(a.nombre).localeCompare(nombreCorto(b.nombre), "es"));
+  const [{ carreras, turnos }, usuario] = await Promise.all([baseDeConsulta(), usuarioActual()]);
   const carrera = carreras.find((c) => slugCarrera(c.nombre) === p.carrera) ?? null;
 
   const previa = carrera && puedeArea(usuario, carrera.id) ? turnos.find((t) => String(t.id) === p.previa) ?? null : null;
   const vigentes = previa ? [previa] : turnos.filter((t) => !t.especial && ultimaFecha(t) >= hoyStr);
-  const publicaciones = new Map(
-    await Promise.all(vigentes.map(async (t) => [t.id, await publicacionesDe(t.id)] as const))
-  );
-  const publicadasDe = (areaId: number) =>
-    vigentes.filter((t) => previa || publicaciones.get(t.id)?.get(areaId)?.publicado_ms);
+  const publicadasDe = (areaId: number) => vigentes.filter((t) => t.publicaron.includes(areaId));
 
-  const aMostrar = carrera ? publicadasDe(carrera.id) : [];
-  const listas = await Promise.all(
-    aMostrar.map(async (turno) => ({
-      turno,
-      notas: publicaciones.get(turno.id)?.get(carrera!.id)?.notas ?? null,
-      mesas: (await mesasDeTurno(turno.id, carrera!.id)).filter((m) => (previa ? m.publica_marcada : m.publica)),
-    }))
-  );
+  const listas: { turno: TurnoPublico; mesas: MesaPublica[]; notas: string | null }[] = !carrera
+    ? []
+    : previa
+      ? [await comoVaAQuedar(previa, carrera.id)]
+      : await Promise.all(publicadasDe(carrera.id).map(async (turno) => ({ turno, ...(await mesasPublicas(turno.id, carrera.id)) })));
 
   /* ---------- filtros ---------- */
   const todas = listas.flatMap((l) => l.mesas);
   const anios = [...new Set(todas.flatMap(aniosDeClase))].sort();
   const anio = anios.includes(Number(p.anio)) ? Number(p.anio) : null;
   // Lo que no dice el año o la comisión se muestra igual: mejor de más.
-  const delAnio = (m: Ocurrencia) => {
+  const delAnio = (m: MesaPublica) => {
     const suyos = aniosDeClase(m);
     return !anio || suyos.length === 0 || suyos.includes(anio);
   };
   const comisiones = comisionesPrincipales(todas.filter(delAnio));
   const comision = comisiones.includes(p.comision ?? "") ? p.comision! : null;
   const deComision = comision ? filtroDeComision(todas, comision) : null;
-  const seVe = (m: Ocurrencia) => delAnio(m) && (!deComision || deComision.seVe(m));
+  const seVe = (m: MesaPublica) => delAnio(m) && (!deComision || deComision.seVe(m));
   const hayDeOtras = deComision !== null && todas.some((m) => seVe(m) && deComision.esDeOtra(m));
 
   const slug = carrera ? slugCarrera(carrera.nombre) : null;
@@ -104,7 +95,7 @@ export default async function Examenes({ searchParams }: { searchParams: Promise
         {previa && (
           <p className="mb-4 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-950 dark:border-amber-800 dark:bg-amber-950/50 dark:text-amber-100">
             <strong>Vista previa.</strong>{" "}
-            {publicaciones.get(previa.id)?.get(carrera!.id)?.publicado_ms
+            {previa.publicaron.includes(carrera!.id)
               ? "Estas mesas ya están publicadas."
               : "Los estudiantes todavía no ven estas mesas."}{" "}
             <Link href={`/mesas?turno=${previa.id}&carrera=${carrera!.id}`} className="font-medium underline underline-offset-2">
@@ -229,6 +220,12 @@ export default async function Examenes({ searchParams }: { searchParams: Promise
   );
 }
 
+/** La vista previa: lo que se vería al publicar. No pasa por la caché, que guarda solo lo publicado. */
+async function comoVaAQuedar(turno: TurnoPublico, areaId: number) {
+  const [mesas, publicaciones] = await Promise.all([mesasDeTurno(turno.id, areaId), publicacionesDe(turno.id)]);
+  return { turno, mesas: mesas.filter((m) => m.publica_marcada), notas: publicaciones.get(areaId)?.notas ?? null };
+}
+
 function estadoDeInscripcion(l: Llamado, hoyStr: string): { texto: string; abierta: boolean } | null {
   if (!l.inscripcion_desde || !l.inscripcion_hasta) return null;
   if (hoyStr < l.inscripcion_desde) return { texto: `Inscripción ${periodo(l.inscripcion_desde, l.inscripcion_hasta)}`, abierta: false };
@@ -236,7 +233,7 @@ function estadoDeInscripcion(l: Llamado, hoyStr: string): { texto: string; abier
   return { texto: `La inscripción cerró el ${diaYMes(l.inscripcion_hasta)}`, abierta: false };
 }
 
-function EnPantalla({ llamado: l, mesas, hoyStr }: { llamado: Llamado; mesas: Ocurrencia[]; hoyStr: string }) {
+function EnPantalla({ llamado: l, mesas, hoyStr }: { llamado: Llamado; mesas: MesaPublica[]; hoyStr: string }) {
   const inscripcion = estadoDeInscripcion(l, hoyStr);
   const termino = l.mesas_hasta < hoyStr;
   const fechas = [...new Set(mesas.map((m) => m.fecha))];
@@ -287,7 +284,7 @@ function EnPantalla({ llamado: l, mesas, hoyStr }: { llamado: Llamado; mesas: Oc
   );
 }
 
-function Mesa({ m, paso }: { m: Ocurrencia; paso: boolean }) {
+function Mesa({ m, paso }: { m: MesaPublica; paso: boolean }) {
   const suspendida = m.estado === "cancelada";
   const anios = aniosDeClase(m);
   const detalle = [anios.length > 0 && textoDeAnios(anios), m.comision && `Com. ${m.comision}`].filter(Boolean);
@@ -338,9 +335,9 @@ function EnPapel({
   notas,
   hoyStr,
 }: {
-  turno: Turno;
+  turno: TurnoPublico;
   titulo: string;
-  mesas: Ocurrencia[];
+  mesas: MesaPublica[];
   notas: string | null;
   hoyStr: string;
 }) {
@@ -349,7 +346,7 @@ function EnPapel({
   const enElRenglon =
     mesas.some((m) => comisionesDe(m.comision).length > 1) ||
     comisionesPrincipales(mesas).length < comisionesEn(mesas).length;
-  const grupo = (m: Ocurrencia) => {
+  const grupo = (m: MesaPublica) => {
     const anios = aniosDeClase(m);
     return [anios.length > 0 ? textoDeAnios(anios) : "sin año indicado", !enElRenglon && m.comision && `comisión ${m.comision}`].filter(Boolean).join(", ");
   };

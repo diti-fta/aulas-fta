@@ -4,7 +4,8 @@ import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { CalendarRange, ChevronLeft, ChevronRight, MapPin, Search } from "lucide-react";
 import { isAdmin } from "@/lib/auth";
-import { feriadosEntre, listarAreas, listarMaterias, ocurrenciasEntre, titulo, type Ocurrencia } from "@/lib/datos";
+import { baseDeConsulta, clasesPublicas, type ClasePublica } from "@/lib/consulta";
+import { titulo } from "@/lib/datos";
 import {
   ahora,
   capitalizar,
@@ -39,6 +40,8 @@ import { botonPrimario, botonSecundario, campo, etiqueta } from "@/components/ui
 export const metadata: Metadata = {
   title: "Clases",
   description: "Dónde y cuándo se dicta cada clase de la Facultad de Turismo y Ambiente (UPC).",
+  // Las flechas de fecha no terminan nunca: que los buscadores no las recorran.
+  robots: { index: true, follow: false },
 };
 export const dynamic = "force-dynamic";
 
@@ -74,11 +77,7 @@ export default async function Clases({ searchParams }: { searchParams: Promise<P
     }
   }
 
-  const [areas, materias, admin] = await Promise.all([listarAreas(true), listarMaterias(true), isAdmin()]);
-  // Por nombre corto: «TU en …» manda a la Licenciatura primera.
-  const carreras = areas
-    .filter((a) => a.tipo === "carrera")
-    .sort((a, b) => nombreCorto(a.nombre).localeCompare(nombreCorto(b.nombre), "es"));
+  const [{ carreras, anios: aniosDeCarrera }, admin] = await Promise.all([baseDeConsulta(), isAdmin()]);
   const carrera = carreras.find((c) => slugCarrera(c.nombre) === p.carrera) ?? null;
   const slug = carrera ? slugCarrera(carrera.nombre) : null;
   const pedido = Number(p.anio);
@@ -86,14 +85,7 @@ export default async function Clases({ searchParams }: { searchParams: Promise<P
   const texto = (p.q ?? "").trim().slice(0, 80);
 
   // Los años que tiene la carrera elegida (o todas) según su plan.
-  const anios = [
-    ...new Set(
-      materias
-        .filter((m) => !carrera || m.area_id === carrera.id)
-        .map((m) => m.anio)
-        .filter((a): a is number => a !== null)
-    ),
-  ];
+  const anios = [...new Set(aniosDeCarrera.filter((a) => !carrera || a.area_id === carrera.id).map((a) => a.anio))];
   if (anios.length === 0) anios.push(1, 2, 3);
   if (anio && !anios.includes(anio)) anios.push(anio);
   anios.sort((a, b) => a - b);
@@ -108,14 +100,13 @@ export default async function Clases({ searchParams }: { searchParams: Promise<P
   const largo = diasEntre(desde, hasta) + 1;
   const fechasEnLaDireccion = Boolean(p.desde || p.hasta);
 
-  const [usos, feriados] = await Promise.all([ocurrenciasEntre({ desde, hasta }), feriadosEntre(desde, hasta)]);
+  // Solo lo público: las reservas internas no son para estudiantes, mire quien mire.
+  const { usos, feriados } = await clasesPublicas(desde, hasta);
 
   /* ---------- filtros ---------- */
 
   const buscado = normalizar(texto);
   const visibles = usos.filter((u) => {
-    // Las reservas internas no son para estudiantes, mire quien mire.
-    if (!u.publica) return false;
     if (carrera && u.area_id !== carrera.id) return false;
     if (anio) {
       // Lo que no dice el año se muestra igual: mejor de más que perderse una clase.
@@ -131,7 +122,7 @@ export default async function Clases({ searchParams }: { searchParams: Promise<P
     return true;
   });
 
-  const porDia = new Map<string, Ocurrencia[]>();
+  const porDia = new Map<string, ClasePublica[]>();
   for (const u of visibles) {
     const lista = porDia.get(u.fecha);
     if (lista) lista.push(u);
@@ -436,7 +427,7 @@ function Dia({
   filtrandoAnio,
 }: {
   fecha: string;
-  usos: Ocurrencia[];
+  usos: ClasePublica[];
   feriado?: string;
   esHoy: boolean;
   /** Con un solo día, la fecha ya está arriba, entre las flechas. */
@@ -504,7 +495,7 @@ function Clase({
   mostrarCarrera,
   filtrandoAnio,
 }: {
-  u: Ocurrencia;
+  u: ClasePublica;
   enCurso: boolean;
   termino: boolean;
   mostrarCarrera: boolean;
