@@ -398,6 +398,19 @@ function Cruces({ o, usuario, enlace, vistos }: { o: Opciones; usuario: Usuario;
   );
 }
 
+const EN_LETRAS = ["ninguno", "uno", "dos", "tres"];
+
+/** Con cuántos vocales debería estar y con cuántos está: si ya figura uno, «le falta un vocal» solo no se entiende. */
+function cuantosFaltan(o: Opciones): string {
+  const propia = o.faltanVocales.find((m) => m.asignacion_id === o.mesa.asignacion_id);
+  const { tiene, lleva } = propia ?? o.faltanVocales[0];
+  const cual = propia ? "esta" : "una de las que se toman juntas";
+  if (lleva === 1) return propia ? "La mesa no tiene vocal." : "Una de las mesas que se toman juntas no tiene vocal.";
+  const llevan = `Las mesas de ${nombreCorto(o.mesa.area)} llevan ${EN_LETRAS[lleva] ?? lleva} vocales`;
+  if (tiene === 0) return `${llevan} y ${cual} no tiene ninguno.`;
+  return `${llevan} y ${cual} tiene ${EN_LETRAS[tiene] ?? tiene}: ${lleva - tiene === 1 ? "falta sumar otro" : "faltan dos"}.`;
+}
+
 function FaltanVocales({ o, vistos }: { o: Opciones; vistos: Vistos }) {
   if (o.faltanVocales.length === 0) return null;
   const decididas = o.faltanVocales.map((m) => vocalesVistos(m, vistos));
@@ -407,8 +420,8 @@ function FaltanVocales({ o, vistos }: { o: Opciones; vistos: Vistos }) {
       <span className="flex items-start gap-2">
         <UserPlus className={`mt-0.5 h-4 w-4 shrink-0 ${quedoAsi ? "text-zinc-500" : "text-amber-600 dark:text-amber-400"}`} />
         {quedoAsi
-          ? `A la mesa le falta un vocal, y se decidió dejarla así: ${quedoAsi.usuario}, el ${momentoLegible(quedoAsi.ms)}.`
-          : "A la mesa le falta un vocal."}
+          ? `${cuantosFaltan(o)} Se decidió dejarla así: ${quedoAsi.usuario}, el ${momentoLegible(quedoAsi.ms)}.`
+          : cuantosFaltan(o)}
       </span>
       <BotonDeAviso
         turnoId={o.turno.id}
@@ -427,7 +440,7 @@ function QuienSale({ o, enlace }: { o: Opciones; enlace: Enlace }) {
   ];
   const actual = o.sale?.clave ?? "nadie";
   if (alternativas.length < 2) {
-    return <p className="font-medium text-zinc-700 dark:text-zinc-200">{o.sale ? `En lugar de ${o.sale.nombre}.` : "Se suma: a la mesa le falta un vocal."}</p>;
+    return <p className="font-medium text-zinc-700 dark:text-zinc-200">{o.sale ? `En lugar de ${o.sale.nombre}.` : "Se suma: la mesa todavía no tiene vocal."}</p>;
   }
   return (
     <p className="flex flex-wrap items-center gap-1.5">
