@@ -24,7 +24,7 @@ export const dynamic = "force-dynamic";
 
 /**
  * Si las vocalías están repartidas de manera justa: cuántas mesas preside y en
- * cuántas es vocal cada docente, comparado con un reparto parejo. Es solo para
+ * cuántas es vocal cada docente, comparado con un reparto equilibrado. Es solo para
  * mirar: le sirve a la coordinación para distribuirlas.
  *
  * Los números suman siempre todas las carreras, también las que la cuenta no
@@ -115,7 +115,7 @@ export default async function Vocalias({ searchParams }: { searchParams: Promise
           </Link>
           <h1 className="mt-2 text-xl font-semibold">Vocalías</h1>
           <p className="mt-1 max-w-2xl text-sm text-zinc-500 dark:text-zinc-400">
-            Compara a cada docente con un reparto parejo de las vocalías que hay: hoy hay {promedio} por cada mesa que se
+            Compara a cada docente con un reparto equilibrado de las vocalías que hay: hoy hay {promedio} por cada mesa que se
             preside. Suma todas las carreras, y las mesas que alguien toma juntas cuentan como una.
           </p>
         </div>

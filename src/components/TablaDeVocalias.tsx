@@ -12,7 +12,7 @@ const COLUMNAS = "sm:grid-cols-[minmax(0,1fr)_4rem_4.5rem_5.5rem_5.5rem]";
 
 const GRUPOS = [
   { cual: "menos", titulo: "Tienen de menos" },
-  { cual: "parejo", titulo: "Parejos" },
+  { cual: "equilibrado", titulo: "Equilibrados" },
   { cual: "mas", titulo: "Tienen de más" },
 ] as const;
 
@@ -87,8 +87,8 @@ export function TablaDeVocalias({ docentes, margen, seCambian }: {
       <p className="text-xs text-zinc-500 dark:text-zinc-400">
         «Le tocarían» son las vocalías que tendría cada uno si las que hay se repartieran en proporción a lo que preside.
         {margen > 1
-          ? ` Hasta ${margen} de diferencia se considera parejo: es una sola materia, contada en cada llamado.`
-          : " Una de diferencia se considera parejo."}
+          ? ` Hasta ${margen} de diferencia se considera equilibrado: es una sola materia, contada en cada llamado.`
+          : " Una de diferencia se considera equilibrado."}
       </p>
     </section>
   );

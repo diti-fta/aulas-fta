@@ -6,7 +6,7 @@ import { nombreDeMesa, personasDe } from "@/lib/mesas";
 
 /**
  * Cuántas mesas preside y en cuántas es vocal cada docente, para repartir las
- * vocalías de manera pareja.
+ * vocalías de manera equilibrada.
  *
  * No hay una meta fija: la regla de dos vocalías por cada mesa que se preside no
  * se puede cumplir, porque casi todas las mesas llevan un solo vocal. Lo que se
@@ -38,10 +38,10 @@ export type CuentaDeDocente = {
   carreras: { id: number; nombre: string; mesas: number }[];
   preside: number;
   vocal: number;
-  /** Las que le tocarían en un reparto parejo de las que hay. */
+  /** Las que le tocarían en un reparto equilibrado de las que hay. */
   tocarian: number;
   /** Cómo está frente a ese reparto. NULL: no se lo puede comparar. */
-  reparto: "menos" | "parejo" | "mas" | null;
+  reparto: "menos" | "equilibrado" | "mas" | null;
   /**
    * «dudoso»: el nombre puede ser de más de un docente, así que sus números van
    * aparte y no dicen nada de nadie. «afuera»: no es docente de la facultad.
@@ -132,7 +132,7 @@ export function contarVocalias(
   for (const c of comparables) {
     c.tocarian = Math.round(c.preside * promedio);
     const diferencia = c.vocal - c.tocarian;
-    c.reparto = Math.abs(diferencia) <= margen ? "parejo" : diferencia < 0 ? "menos" : "mas";
+    c.reparto = Math.abs(diferencia) <= margen ? "equilibrado" : diferencia < 0 ? "menos" : "mas";
   }
   for (const c of cuentas.values()) {
     // Las que van juntas, seguidas.

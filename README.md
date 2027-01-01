@@ -26,7 +26,7 @@ de 2025), cuyo export crudo quedó en `../anything/` como respaldo.
   carreras» se miran juntas las que maneja la cuenta; publicar, cargar o borrar
   se hace en cada una.
 - **Vocalías** (con contraseña, `/mesas/vocalias`): cuántas mesas preside y en
-  cuántas es vocal cada docente, para repartirlas de manera pareja. Es solo para
+  cuántas es vocal cada docente, para repartirlas de manera equilibrada. Es solo para
   mirar.
 - **Opciones para una mesa** (con contraseña, `/mesas/opciones`): si alguien está
   citado en dos aulas, falta un vocal o a un docente le tocan de más, a quién
